@@ -86,15 +86,14 @@ inline void vipHashCombine(size_t& seed, size_t h2) noexcept
 #endif
 }
 
-
 namespace detail
 {
-	template<class T, class  = void>
+	template<class T, class = void>
 	struct SupportQHash : std::false_type
 	{
 	};
 	template<class T>
-	struct SupportQHash<T, std::void_t<decltype(qHash(std::declval<T&>(),0))>> : std::true_type
+	struct SupportQHash<T, std::void_t<decltype(qHash(std::declval<T&>(), 0))>> : std::true_type
 	{
 	};
 }
@@ -108,9 +107,11 @@ For other types, qHash is used if available. If not, std::hash is used instead.
 template<class T>
 inline size_t vipHashValue(const T& value)
 {
-	if constexpr (std::is_arithmetic_v<T>) {
+	if constexpr (std::is_arithmetic_v<T> || std::is_pointer_v<T>) {
 
 		std::uint64_t val;
+		if constexpr (std::is_pointer_v<T>)
+			val = (std::uint64_t)(std::uintptr_t)value;
 		if constexpr (sizeof(T) == 1)
 			val = (std::uint64_t)value;
 		else if constexpr (sizeof(T) == 2)

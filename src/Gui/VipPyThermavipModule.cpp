@@ -519,7 +519,7 @@ static QVariant display(const QVariantList& lst, const QVariantMap& kwargs) // c
 								return error("unable to open path into VTK player");
 						}
 						else {
-							if (QObject* obj = vipQObjectFromPython(p)) {
+							if (vipQObjectFromPython(p)) {
 								return error("cannot open widget in existing player");
 							}
 

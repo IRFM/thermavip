@@ -2,8 +2,8 @@
 #include "VipVTKObjectProcessing.h"
 #include "VipDisplayVTKObject.h"
 #include "VipFieldOfViewEditor.h"
-//#include "OffscreenFOVOverlapping.h"
-//#include "OffscreenMapping.h"
+// #include "OffscreenFOVOverlapping.h"
+// #include "OffscreenMapping.h"
 #include "p_QVTKBridge.h"
 #include "VipVTKDevices.h"
 #include "VipVTKActorParametersEditor.h"
@@ -28,7 +28,7 @@
 #include "VipStandardWidgets.h"
 #include "VipVTKRegion.h"
 
-//#include <vtkGenericOpenGLRenderWindow.h>
+// #include <vtkGenericOpenGLRenderWindow.h>
 #include <vtkCamera.h>
 #include <vtkCellData.h>
 #include <vtkDoubleArray.h>
@@ -156,9 +156,7 @@ ApplyMappingDialog::ApplyMappingDialog(QWidget* parent)
 	connect(&d_data->cancel, SIGNAL(clicked(bool)), this, SLOT(reject()));
 }
 
-ApplyMappingDialog::~ApplyMappingDialog()
-{
-}
+ApplyMappingDialog::~ApplyMappingDialog() {}
 
 void ApplyMappingDialog::SetVideoPlayer(VipVideoPlayer* pl)
 {
@@ -191,7 +189,7 @@ public:
 	QPointer<VipVTKGraphicsView> view;
 	QPointer<VipPlotFieldOfView> plotFOV;
 	QPointer<VipPlotVTKObject> cam_path; // the path of the camera (in case of dynamic camera like a drone)
-	VipPlotVTKObject fov_pyramid; // a simple pyramid to display the FOV
+	VipPlotVTKObject fov_pyramid;	     // a simple pyramid to display the FOV
 	VipPlotVTKObject optical_axis;
 	; // a simple pyramid to display the FOV
 
@@ -202,8 +200,8 @@ public:
 	QAction* show_fov_pyramid;
 	QAction* import_camera;
 
-	//QPointer<OffscreenMappingToInputData> mapping;
-	//QPointer<ExtractSpatialCalibration> displaySC;
+	// QPointer<OffscreenMappingToInputData> mapping;
+	// QPointer<ExtractSpatialCalibration> displaySC;
 	VipFieldOfView last;
 
 	bool once;
@@ -215,14 +213,13 @@ VipFOVItem::VipFOVItem(VipVTKGraphicsView* v, QTreeWidgetItem* parent)
 	VIP_CREATE_PRIVATE_DATA();
 	d_data->view = v;
 	d_data->once = false;
-	
 
 	d_data->toolBar = new QToolBar();
 	d_data->toolBar->setIconSize(QSize(18, 18));
 	d_data->toolBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
 	d_data->toolBar->setMaximumHeight(22);
 	d_data->toolBar->setMaximumWidth(150);
-	//d_data->toolBar->setStyleSheet("QToolBar {border-style: flat;}");
+	// d_data->toolBar->setStyleSheet("QToolBar {border-style: flat;}");
 
 	d_data->show_fov_pyramid = d_data->toolBar->addAction(vipIcon("fov_displayed.png"), QString("Show/hide camera field of view"));
 	d_data->show_fov_pyramid->setCheckable(true);
@@ -276,7 +273,7 @@ VipFOVItem::VipFOVItem(VipVTKGraphicsView* v, QTreeWidgetItem* parent)
 	if (this->treeWidget())
 		this->treeWidget()->setItemWidget(this, 0, d_data->toolBar);
 
-	//connect(d_data->view, SIGNAL(dataChanged()), this, SLOT(newData()));
+	// connect(d_data->view, SIGNAL(dataChanged()), this, SLOT(newData()));
 	connect(d_data->show_fov_pyramid, SIGNAL(triggered(bool)), this, SLOT(showFOVPyramid(bool)));
 	connect(d_data->show_visible_points_in_fov, SIGNAL(triggered(bool)), this, SLOT(showVisiblePointsInFOVPyramid(bool)));
 	connect(d_data->tool_show_visible_points_in_fov, SIGNAL(clicked(bool)), this, SLOT(applyImageMapping(bool)));
@@ -284,7 +281,7 @@ VipFOVItem::VipFOVItem(VipVTKGraphicsView* v, QTreeWidgetItem* parent)
 	connect(d_data->import_camera, SIGNAL(triggered(bool)), this, SLOT(importCamera()));
 
 	this->setToolTip(1, QString());
-	this->setText(1,QString());
+	this->setText(1, QString());
 	this->setFlags(Qt::ItemIsDropEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsDragEnabled);
 }
 
@@ -299,21 +296,20 @@ VipFOVItem::~VipFOVItem()
 		d_data->plotFOV->deleteLater();
 	}
 
-	//if (d_data->mapping)
+	// if (d_data->mapping)
 	//	d_data->mapping->deleteLater();
 
-	//if (d_data->displaySC)
+	// if (d_data->displaySC)
 	//	d_data->displaySC->deleteLater();
-
 }
 
 /**
 Build the mapping result for given item and possible input image
 */
+/*
 static OffscreenMappingToInputData* buildMapping(VipFOVItem* item, VipOutput* image)
 {
-	return nullptr;
-	/* OffscreenMappingToInputData* mapping = new OffscreenMappingToInputData();
+	OffscreenMappingToInputData* mapping = new OffscreenMappingToInputData();
 	mapping->setScheduleStrategy(VipProcessingObject::Asynchronous, false);
 	mapping->setToInputData(false);
 
@@ -343,9 +339,9 @@ static OffscreenMappingToInputData* buildMapping(VipFOVItem* item, VipOutput* im
 	// apply
 	mapping->update(true);
 
-	return mapping;*/
+	return mapping;
 }
-
+*/
 OffscreenMappingToInputData* VipFOVItem::buildMapping(bool createNewObject, VipOutput* image)
 {
 
@@ -462,7 +458,7 @@ void VipFOVItem::clear()
 	auto plots = d_data->view->find("FOV section", 0, fov.name);
 	for (auto* pl : plots)
 		pl->deleteLater();
-	plots = d_data->view->find("FOV points", 0,fov.name);
+	plots = d_data->view->find("FOV points", 0, fov.name);
 	for (auto* pl : plots)
 		pl->deleteLater();
 
@@ -532,7 +528,7 @@ void VipFOVItem::setFieldOfView(const VipFieldOfView& f)
 
 	// update fov pyramid and optical axis
 	buildPyramid();
-	
+
 	if (pyramid_visible) {
 		FOVPyramid()->setVisible(true);
 		opticalAxis()->setVisible(true);
@@ -551,7 +547,7 @@ void VipFOVItem::setFieldOfView(const VipFieldOfView& f)
 				this->moveCamera();
 		}
 
-	//Q_EMIT changed();
+	// Q_EMIT changed();
 }
 
 void VipFOVItem::updateColor()
@@ -625,9 +621,9 @@ void VipFOVItem::setPlotFov(VipPlotFieldOfView* p)
 			// if the path already exists , remove it from the view only if the camera name changed
 			if (d_data->cam_path) {
 				if (d_data->cam_path->rawData().dataName() != fov.name + " path") {
-					//TODO
-					//d_data->view->remove(d_data->cam_path->name());
-					//d_data->cam_path.clear();
+					// TODO
+					// d_data->view->remove(d_data->cam_path->name());
+					// d_data->cam_path.clear();
 					d_data->cam_path->deleteLater();
 					d_data->cam_path = nullptr;
 				}
@@ -672,8 +668,8 @@ void VipFOVItem::setPlotFov(VipPlotFieldOfView* p)
 				d_data->cam_path->setRawData(obj);
 
 				d_data->cam_path->setVisible(true);
-				//d_data->cam_path->setColor(toQColor(d_data->color));
-				//d_data->cam_path->setSelectedColor(toQColor(d_data->color));
+				// d_data->cam_path->setColor(toQColor(d_data->color));
+				// d_data->cam_path->setSelectedColor(toQColor(d_data->color));
 				d_data->cam_path->actor()->GetProperty()->SetLineWidth(2);
 				polyData->Delete();
 			}
@@ -741,7 +737,7 @@ void VipFOVItem::setPlotFov(VipPlotFieldOfView* p)
 	updateColor();
 }
 
-VipPlotFieldOfView* VipFOVItem::plotFov() const 
+VipPlotFieldOfView* VipFOVItem::plotFov() const
 {
 	return d_data->plotFOV;
 }
@@ -752,7 +748,6 @@ VipDisplayFieldOfView* VipFOVItem::display() const
 			return d;
 	return nullptr;
 }
-
 
 VipFOVSequence* VipFOVItem::source() const
 {
@@ -800,14 +795,14 @@ VipFOVSequence* VipFOVItem::source() const
 OffscreenMappingToInputData* VipFOVItem::mapping() const
 {
 	return nullptr;
-	//d_data->mapping;
+	// d_data->mapping;
 }
 
-void VipFOVItem::buildPyramid() 
+void VipFOVItem::buildPyramid()
 {
-	if (!d_data->view || ! d_data->plotFOV)
+	if (!d_data->view || !d_data->plotFOV)
 		return;
-	
+
 	auto fov = d_data->plotFOV->rawData();
 
 	if (d_data->fov_pyramid.actor())
@@ -820,19 +815,18 @@ void VipFOVItem::buildPyramid()
 	fov.pyramid(obj, depth); // = d_data->fov.pyramid(depth);
 	obj.setDataName(fov.name + "/FOV");
 	d_data->fov_pyramid.setRawData(obj);
-	//d_data->fov_pyramid.setColor(toQColor(d_data->color));
-	//d_data->fov_pyramid.setSelectedColor(toQColor(d_data->color));
+	// d_data->fov_pyramid.setColor(toQColor(d_data->color));
+	// d_data->fov_pyramid.setSelectedColor(toQColor(d_data->color));
 	d_data->fov_pyramid.setOpacity(0.4);
 	d_data->fov_pyramid.setVisible(false);
 	d_data->fov_pyramid.actor()->SetVisibility(false);
-
 
 	VipVTKObject axis;
 	fov.opticalAxis(axis, depth);
 	axis.setDataName(fov.name + "/Optical axis");
 	d_data->optical_axis.setRawData(axis);
-	//d_data->optical_axis.setColor(toQColor(d_data->color));
-	//d_data->optical_axis.setSelectedColor(toQColor(d_data->color));
+	// d_data->optical_axis.setColor(toQColor(d_data->color));
+	// d_data->optical_axis.setSelectedColor(toQColor(d_data->color));
 	d_data->optical_axis.setVisible(false);
 	d_data->optical_axis.actor()->SetVisibility(false);
 
@@ -844,9 +838,9 @@ void VipFOVItem::buildPyramid()
 
 VipPlotVTKObject* VipFOVItem::FOVPyramid()
 {
-	if (!d_data->view || ! d_data->plotFOV)
+	if (!d_data->view || !d_data->plotFOV)
 		return nullptr;
-	
+
 	if (!d_data->fov_pyramid.rawData()) {
 		buildPyramid();
 		d_data->view->refresh();
@@ -864,7 +858,7 @@ VipPlotVTKObject* VipFOVItem::opticalAxis()
 		buildPyramid();
 		d_data->view->refresh();
 	}
-	
+
 	return &d_data->optical_axis;
 }
 
@@ -941,7 +935,7 @@ void VipFOVItem::displaySpatialCalibration()
 {
 	/*
 		if (VipDisplayPlayerArea* area = vipGetMainWindow()->displayArea()->currentDisplayPlayerArea()) {
-		
+
 		// get the mapping result as a VipVTKObject
 		VipVTKObject mapping;
 		VipProcessingObject* source = nullptr;
@@ -1039,15 +1033,15 @@ void VipFOVItem::moveCamera()
 	if (!d_data->plotFOV)
 		return;
 	auto fov = d_data->plotFOV->rawData();
-	double depth = -1;							      // d_data->fov.preferredDepth(d_data->view->ComputeBounds())/10.0;
+	// double depth = -1;							      // d_data->fov.preferredDepth(d_data->view->ComputeBounds())/10.0;
 
 	auto renderers = d_data->view->renderers();
 	for (vtkRenderer* ren : renderers) {
 		fov.changePointOfView(ren->GetActiveCamera());
 		ren->ResetCameraClippingRange();
 	}
-	//fov.changePointOfView(d_data->view->widget()->renderWindow(), depth); // renderer()->GetActiveCamera());
-	// if (d_data->once)
+	// fov.changePointOfView(d_data->view->widget()->renderWindow(), depth); // renderer()->GetActiveCamera());
+	//  if (d_data->once)
 	{
 		d_data->view->widget()->renderWindow()->Modified();
 		d_data->view->refresh();
@@ -1277,9 +1271,8 @@ void VipFOVItem::importCamera()
 	for (int i = 0; i < 10; ++i)
 		fov.importCamera(d_data->view->renderer()->GetActiveCamera());
 
-	
 	if (VipFOVSequence* seq = source()) {
-		
+
 		VipFieldOfView f = seq->fovAtTime(seq->time());
 		if (!f.isNull()) {
 			qint64 pos = seq->timeToPos(seq->time());
@@ -1356,9 +1349,8 @@ public:
 	TreeWidget tree;
 	QPointer<VipVTKGraphicsView> view;
 	QPointer<VipFOVItem> currentFOV;
-	//QPointer<OffscreenFovOverlappingProcessing> overlappings;
+	// QPointer<OffscreenFovOverlappingProcessing> overlappings;
 	VipColorPalette palette;
-	
 };
 
 VipFOVTreeWidget::VipFOVTreeWidget(VipVTKGraphicsView* view, QWidget* parent)
@@ -1374,7 +1366,7 @@ VipFOVTreeWidget::VipFOVTreeWidget(VipVTKGraphicsView* view, QWidget* parent)
 	setLayout(lay);
 
 	d_data->tools.setIconSize(QSize(20, 20));
-	//d_data->tools.setStyleSheet("");
+	// d_data->tools.setStyleSheet("");
 	QAction* save = d_data->tools.addAction(vipIcon("save_as.png"), "Save selected cameras in file...");
 	d_data->tools.addSeparator();
 	QAction* add = d_data->tools.addAction(vipIcon("new_fov.png"), "Create new camera...");
@@ -1394,7 +1386,7 @@ VipFOVTreeWidget::VipFOVTreeWidget(VipVTKGraphicsView* view, QWidget* parent)
 	d_data->tree.headerItem()->setHidden(true);
 	d_data->tree.setColumnCount(2);
 	d_data->tree.setColumnWidth(0, 150);
-	//d_data->tree.setStyleSheet("QTreeWidget {border-style: flat;}");
+	// d_data->tree.setStyleSheet("QTreeWidget {border-style: flat;}");
 	d_data->tree.setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 	d_data->tree.setAcceptDrops(true);
 	d_data->tree.setDragDropMode(QAbstractItemView::DragDrop);
@@ -1415,15 +1407,12 @@ VipFOVTreeWidget::VipFOVTreeWidget(VipVTKGraphicsView* view, QWidget* parent)
 	connect(view->area(), SIGNAL(itemAdded(VipPlotItem*)), this, SLOT(plotItemAdded(VipPlotItem*)));
 	connect(view->area(), SIGNAL(itemRemoved(VipPlotItem*)), this, SLOT(plotItemRemoved(VipPlotItem*)));
 
-
 	setMaximumHeight(sizeHint().height() + 20);
 
 	d_data->tree.viewport()->installEventFilter(this);
 }
 
-VipFOVTreeWidget::~VipFOVTreeWidget()
-{
-}
+VipFOVTreeWidget::~VipFOVTreeWidget() {}
 
 VipVTKGraphicsView* VipFOVTreeWidget::view() const
 {
@@ -1451,7 +1440,7 @@ void VipFOVTreeWidget::setItemColorPalette(const VipColorPalette& p)
 	d_data->palette = p;
 }
 
-VipFOVItem* VipFOVTreeWidget::addFieldOfView(VipPlotFieldOfView * plot)
+VipFOVItem* VipFOVTreeWidget::addFieldOfView(VipPlotFieldOfView* plot)
 {
 	int index = -1;
 	// look for fov name in items
@@ -1474,7 +1463,7 @@ VipFOVItem* VipFOVTreeWidget::addFieldOfView(VipPlotFieldOfView * plot)
 
 	item->setPlotFov(plot);
 
-	//TODO
+	// TODO
 	/* double color[3];
 	const QColor c = itemColorPalette().color(index);
 	color[0] = c.redF();
@@ -1515,7 +1504,7 @@ VipFOVItem* VipFOVTreeWidget::fieldOfViewItem(const VipPlotFieldOfView* plot) co
 	return nullptr;
 }
 
-VipFOVItem* VipFOVTreeWidget::fieldOfViewItem(const QString& name) const 
+VipFOVItem* VipFOVTreeWidget::fieldOfViewItem(const QString& name) const
 {
 	QTreeWidgetItem* top = d_data->tree.topLevelItem(0);
 	for (int i = 0; i < top->childCount(); ++i) {
@@ -1632,8 +1621,7 @@ void VipFOVTreeWidget::clear()
 
 void VipFOVTreeWidget::loadFOVFile(const QString& filename)
 {
-	if (VipVTKPlayer* pl = VipVTKPlayer::fromChild(d_data->view))
-	{
+	if (VipVTKPlayer* pl = VipVTKPlayer::fromChild(d_data->view)) {
 		VipPathList lst;
 		lst << filename;
 		vipGetMainWindow()->openPaths(lst, pl);
@@ -1647,7 +1635,7 @@ void VipFOVTreeWidget::loadFOVFile(const QString& filename)
 	}
 	*/
 	d_data->tree.expandAll();
-	
+
 	setMaximumHeight(sizeHint().height() + 20);
 }
 
@@ -1696,7 +1684,7 @@ void VipFOVTreeWidget::itemPressed(QTreeWidgetItem* item, int)
 	view()->refresh();
 
 	// set the processing info
-	if (item && item != d_data->tree.topLevelItem(0) ) {
+	if (item && item != d_data->tree.topLevelItem(0)) {
 		if (auto* plot = static_cast<VipFOVItem*>(item)->plotFov())
 			if (auto* display = plot->property("VipDisplayObject").value<VipDisplayObject*>()) {
 
@@ -1747,7 +1735,6 @@ void VipFOVTreeWidget::itemPressed(QTreeWidgetItem* item, int)
 	menu.exec(QCursor::pos());
 }
 
-
 void VipFOVTreeWidget::duplicateSelection()
 {
 	auto items = this->selectedFieldOfViewItems();
@@ -1791,7 +1778,6 @@ void VipFOVTreeWidget::deleteSelection()
 	// setVisible(this->topLevelItem(0)->childCount());
 }
 
-
 bool VipFOVTreeWidget::eventFilter(QObject* watched, QEvent* evt)
 {
 	if (evt->type() == QEvent::KeyPress) {
@@ -1819,8 +1805,8 @@ bool VipFOVTreeWidget::eventFilter(QObject* watched, QEvent* evt)
 			// internal move, from CAD files to CAD Computed (or converse)
 			QDropEvent* event = static_cast<QDropEvent*>(evt);
 			if (event->source() == &d_data->tree) {
-				if (QTreeWidgetItem* it = d_data->tree.itemAt(event->VIP_EVT_POSITION())) {
-					if (const VipMimeDataProcessingObjectList* mime = qobject_cast<const VipMimeDataProcessingObjectList*>(static_cast<QDropEvent*>(evt)->mimeData())) {
+				if (/*QTreeWidgetItem* it = */ d_data->tree.itemAt(event->VIP_EVT_POSITION())) {
+					if (/*const VipMimeDataProcessingObjectList* mime =*/qobject_cast<const VipMimeDataProcessingObjectList*>(static_cast<QDropEvent*>(evt)->mimeData())) {
 						/* bool is_file = false;
 						while (it) {
 							if (it == d_data->inFile) {
@@ -1894,7 +1880,6 @@ bool VipFOVTreeWidget::eventFilter(QObject* watched, QEvent* evt)
 	return false;
 }
 
-
 void VipFOVTreeWidget::removeFieldOfView(VipFOVItem* item)
 {
 	delete item;
@@ -1906,7 +1891,7 @@ void VipFOVTreeWidget::saveSelection()
 	QList<QTreeWidgetItem*> selected = d_data->tree.selectedItems();
 	bool top_level = selected.size() == 1 && selected.first() == d_data->tree.topLevelItem(0);
 
-	QMap<int,VipFieldOfViewList> fovs;
+	QMap<int, VipFieldOfViewList> fovs;
 	{
 		VipProgress progress;
 		progress.setText("Compute cameras... ");
@@ -2186,7 +2171,6 @@ static void saveImage(const QString& out_file, VipVTKGraphicsView* view, const V
 	VipVTKImage im = view->imageContent(1, bounds, buffer_type).scaled(fov.width, fov.height);
 
 	if (buffer_type == VTK_ZBUFFER) {
-		
 
 		// for z buffer only: replace 1 (background) by NaN, and look for the other real z value (distance to camera position)
 
@@ -2297,17 +2281,17 @@ static void saveImage(const QString& out_file, const VipVTKObjectList& lst, cons
 					continue;
 
 				if (x >= 0 && y >= 0 && x < fov.width && y < fov.height) {
-					if (image_index[(qint64)int(y) * fov.width + int(x)] < 0) {
+					if (image_index[(qint64) int(y) * fov.width + int(x)] < 0) {
 						double value = values->GetComponent(i, comp);
 						pts->InsertNextPoint(x, y, 0);
 						data->InsertNextTuple1(value);
-						image_depth[(qint64)int(y) * fov.width + int(x)] = z;
-						image_index[(qint64)int(y) * fov.width + int(x)] = pts->GetNumberOfPoints() - 1;
+						image_depth[(qint64) int(y) * fov.width + int(x)] = z;
+						image_index[(qint64) int(y) * fov.width + int(x)] = pts->GetNumberOfPoints() - 1;
 					}
-					else if (z < image_depth[(qint64)int(y) * fov.width + int(x)]) {
+					else if (z < image_depth[(qint64) int(y) * fov.width + int(x)]) {
 						double value = values->GetComponent(i, comp);
-						data->SetTuple1(image_index[(qint64)int(y) * fov.width + int(x)], value);
-						image_depth[(qint64)int(y) * fov.width + int(x)] = z;
+						data->SetTuple1(image_index[(qint64) int(y) * fov.width + int(x)], value);
+						image_depth[(qint64) int(y) * fov.width + int(x)] = z;
 					}
 				}
 			}
@@ -2424,7 +2408,7 @@ void VipFOVTreeWidget::saveAttributeFieldOfView()
 	QWidget* choice = new QWidget();
 	QVBoxLayout* vlay = new QVBoxLayout();
 	QRadioButton* direct = new QRadioButton("Direct rendering", choice);
-	QRadioButton * zbuffer = new  QRadioButton("Depth image",choice);
+	QRadioButton* zbuffer = new QRadioButton("Depth image", choice);
 	QRadioButton* attribute = new QRadioButton("Current attribute", choice);
 	vlay->addWidget(direct);
 	vlay->addWidget(zbuffer);
@@ -2443,7 +2427,7 @@ void VipFOVTreeWidget::saveAttributeFieldOfView()
 			saveImage(filename, d_data->view, fov, VTK_RGBA);
 	}
 	else if (attribute->isChecked()) {
-		VipVTKObjectList lst = fromPlotVipVTKObject( d_data->view->objects());
+		VipVTKObjectList lst = fromPlotVipVTKObject(d_data->view->objects());
 
 		if (type == VipVTKObject::Unknown || type == VipVTKObject::Cell || name == "None") {
 			std::cerr << "Wrong attribute selection" << std::endl;
@@ -2484,16 +2468,15 @@ void VipFOVTreeWidget::edit()
 
 	QList<VipFOVItem*> fovs = selectedFieldOfViewItems();
 	VipFOVItem* item = fovs.first();
-	if (VipFOVSequence * seq = item->source())
-	{
+	if (VipFOVSequence* seq = item->source()) {
 		VipFieldOfView fov = item->plotFov()->rawData();
-		
+
 		vipGetFOVSequenceEditorTool()->editor()->SetSequence(seq);
 		vipGetFOVSequenceEditorTool()->editor()->SetGraphicsView(d_data->view);
 		vipGetFOVSequenceEditorTool()->editor()->SetFOVItem(item);
 		vipGetFOVSequenceEditorTool()->show();
 		vipGetFOVSequenceEditorTool()->setWindowTitle("Field Of View editor - " + fov.name);
-		
+
 		if (!reset_size_once) {
 			vipGetFOVSequenceEditorTool()->resetSize();
 			reset_size_once = true;
@@ -2588,7 +2571,7 @@ void VipFOVTreeWidget::resetCamera()
 
 VipPlotSpectrogram* VipFOVTreeWidget::acceptDrop(const QMimeData* mime)
 {
-	if (const VipMimeDataProcessingObjectList* data = qobject_cast<const VipMimeDataProcessingObjectList*>(mime))
+	if (/*const VipMimeDataProcessingObjectList* data = */ qobject_cast<const VipMimeDataProcessingObjectList*>(mime))
 		return nullptr;
 
 	if (const VipBaseDragWidgetMimeData* data = qobject_cast<const VipBaseDragWidgetMimeData*>(mime))
@@ -2672,7 +2655,7 @@ void VipFOVTreeWidget::mouseMoveEvent(QMouseEvent*)
 	}*/
 }
 
-void VipFOVTreeWidget::keyPressEvent(QKeyEvent* evt) 
+void VipFOVTreeWidget::keyPressEvent(QKeyEvent* evt)
 {
 	if (evt->key() == Qt::Key_Delete) {
 		deleteSelection();
@@ -2697,7 +2680,7 @@ VipVTKObjectItem::VipVTKObjectItem(QTreeWidgetItem* parent)
 	toolBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
 	// toolBar->setMaximumHeight(18);
 	// toolBar->setMaximumWidth(250);
-	//toolBar->setStyleSheet("QToolBar {border-style: flat;}");
+	// toolBar->setStyleSheet("QToolBar {border-style: flat;}");
 
 	/*QWidget* empty = new QWidget();
 	empty->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
@@ -2767,7 +2750,7 @@ void VipVTKObjectItem::updateItem()
 		if (text() != name)
 			setText(name);
 
-		//TEST: added  && !plot->isVisible()
+		// TEST: added  && !plot->isVisible()
 		if (!plot->actor()->GetVisibility() && !plot->isVisible())
 			visible = Hidden;
 
@@ -2837,7 +2820,7 @@ void VipVTKObjectItem::setOpacity(double opacity)
 void VipVTKObjectItem::visibilityChanged(VipVTKObjectItem* item, State state)
 {
 	item->visible = state;
-	auto *d = item->plotObject();
+	auto* d = item->plotObject();
 	if (d && d->actor()) {
 		if (state == Visible)
 			d->setVisible(true);
@@ -2853,7 +2836,7 @@ void VipVTKObjectItem::visibilityChanged(VipVTKObjectItem* item, State state)
 void VipVTKObjectItem::drawEdgeChanged(VipVTKObjectItem* item, State state)
 {
 	item->edge = state;
-	auto *d = item->plotObject();
+	auto* d = item->plotObject();
 	if (d && d->actor()) {
 		/*if(state == Visible )
 			item->data()->actor()->GetProperty()->EdgeVisibilityOn();
@@ -2872,7 +2855,7 @@ void VipVTKObjectItem::drawEdgeChanged(VipVTKObjectItem* item, State state)
 
 void VipVTKObjectItem::opacityChanged(VipVTKObjectItem* item, double opacity)
 {
-	if (item->plotObject() ) {
+	if (item->plotObject()) {
 		item->plotObject()->setOpacity(opacity);
 	}
 	else {
@@ -2927,10 +2910,6 @@ bool VipVTKObjectItem::isSync() const
 	}
 	return plot;
 }
-
-
-
-
 
 VipXYZValueWidget::VipXYZValueWidget(QWidget* parent)
   : QWidget(parent)
@@ -3046,11 +3025,6 @@ void VipXYZValueWidget::Checked(bool check)
 	}
 }
 
-
-
-
-
-
 class VipVTKObjectTreeWidget::PrivateData
 {
 public:
@@ -3102,7 +3076,7 @@ VipVTKObjectTreeWidget::VipVTKObjectTreeWidget(VipVTKGraphicsView* v, QWidget* p
 	// this->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
 	// this->setColumnCount(2);
 	// this->setIndentation(10);
-	//d_data->tree->setStyleSheet("QTreeWidget {border-style: flat;}");
+	// d_data->tree->setStyleSheet("QTreeWidget {border-style: flat;}");
 	d_data->tree->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 	d_data->tree->setAcceptDrops(true);
 
@@ -3115,7 +3089,7 @@ VipVTKObjectTreeWidget::VipVTKObjectTreeWidget(VipVTKGraphicsView* v, QWidget* p
 	d_data->tree->addTopLevelItem(d_data->inFile);
 
 	connect(d_data->tree, SIGNAL(itemPressed(QTreeWidgetItem*, int)), this, SLOT(itemPressed(QTreeWidgetItem*, int)));
-	
+
 	// update the tree every second
 	d_data->synchro.setSingleShot(false);
 	d_data->synchro.setInterval(1000);
@@ -3250,7 +3224,7 @@ void VipVTKObjectTreeWidget::resetSelection()
 {
 	QList<QTreeWidgetItem*> items = d_data->tree->selectedItems();
 	for (QTreeWidgetItem* it : items) {
-	
+
 		VipVTKObjectItem* data = static_cast<VipVTKObjectItem*>(it);
 		if (!data->plotObject())
 			continue;
@@ -3305,7 +3279,6 @@ void VipVTKObjectTreeWidget::synchronizeInternal(bool force)
 	d_data->tree->verticalScrollBar()->setSliderPosition(pos);
 }
 
-
 static QString CommonRootDirectory(const PlotVipVTKObjectList& lst)
 {
 	if (!lst.size())
@@ -3353,7 +3326,6 @@ static QString CommonRootDirectory(const PlotVipVTKObjectList& lst)
 	return root;
 }
 
-
 void VipVTKObjectTreeWidget::addObject(const PlotVipVTKObjectList& m)
 {
 	QString root_files = CommonRootDirectory(m);
@@ -3362,7 +3334,7 @@ void VipVTKObjectTreeWidget::addObject(const PlotVipVTKObjectList& m)
 		QString path = (*it)->dataName();
 		if (!path.isEmpty()) {
 			path.replace("\\", "/");
-			path.remove(root_files );
+			path.remove(root_files);
 			if (path.startsWith("/"))
 				path = path.mid(1);
 
@@ -3387,13 +3359,13 @@ void VipVTKObjectTreeWidget::addObject(VipPlotVTKObject* plot, const QString& na
 	// if(!item)
 	VipVTKObjectItem* item = find(d_data->inFile, path);
 	item->setPlotObject(plot);
-	
+
 	d_data->tree->expandAll();
 	for (int i = 0; i < d_data->tree->columnCount(); i++)
 		d_data->tree->resizeColumnToContents(i);
 }
 
-VipPlotVTKObject* VipVTKObjectTreeWidget::objectByName(const QString& name) 
+VipPlotVTKObject* VipVTKObjectTreeWidget::objectByName(const QString& name)
 {
 	// look inside inFile
 	VipVTKObjectItem* item = find(d_data->inFile, name, false);
@@ -3403,7 +3375,7 @@ VipPlotVTKObject* VipVTKObjectTreeWidget::objectByName(const QString& name)
 	return nullptr;
 }
 
-bool VipVTKObjectTreeWidget::remove(VipPlotVTKObject * plot)
+bool VipVTKObjectTreeWidget::remove(VipPlotVTKObject* plot)
 {
 	// return remove(data->name());
 	// look inside inFile
@@ -3426,7 +3398,7 @@ bool VipVTKObjectTreeWidget::cleanItem(VipVTKObjectItem* item)
 		is_empty &= cleanItem(child);
 	}
 
-	if (item == d_data->inFile )
+	if (item == d_data->inFile)
 		return false;
 
 	is_empty &= (!item->plotObject());
@@ -3519,8 +3491,7 @@ VipVTKObjectItem* VipVTKObjectTreeWidget::find(QTreeWidgetItem* root, const QStr
 	return nullptr;
 }*/
 
-
-static VipVTKExtractHistogram* extractVTKHistogram(VipVTKPlayer* pl, const QList<VipPlotVTKObject*>& plots)
+static VipVTKExtractHistogram* extractVTKHistogram(VipVTKPlayer* pl, const PlotVipVTKObjectList& plots)
 {
 	if (!pl)
 		return nullptr;
@@ -3549,7 +3520,7 @@ static VipVTKExtractHistogram* extractVTKHistogram(VipVTKPlayer* pl, const QList
 
 	for (int i = 0; i < displays.size(); ++i) {
 		hist->inputAt(i)->setConnection(displays[i]->inputAt(0)->source());
-		//hist->inputAt(i)->setData(displays[i]->inputAt(0)->source()->data());
+		// hist->inputAt(i)->setData(displays[i]->inputAt(0)->source()->data());
 	}
 
 	hist->setDeleteOnOutputConnectionsClosed(true);
@@ -3557,10 +3528,9 @@ static VipVTKExtractHistogram* extractVTKHistogram(VipVTKPlayer* pl, const QList
 	hist->setComponent(comp);
 	hist->setArrayName(name);
 	hist->setAttributeType(type);
-	//hist->reload();
+	// hist->reload();
 	return hist;
 }
-
 
 void VipVTKObjectTreeWidget::itemPressed(QTreeWidgetItem* item, int)
 {
@@ -3594,15 +3564,17 @@ void VipVTKObjectTreeWidget::itemPressed(QTreeWidgetItem* item, int)
 	QAction* save_xyzv = menu.addAction("Save selection attributes (XYZValue file)");
 
 	VipVTKPlayer* pl = VipVTKPlayer::fromChild(d_data->view);
-	if(pl) {
+	if (pl) {
 		auto type = pl->attributes()->currentAttributeType();
 		auto name = pl->attributes()->currentAttribute();
 		auto comp = pl->attributes()->currentComponent();
-		
+
 		if (!name.isEmpty() && name != "None" && (type == VipVTKObject::Cell || type == VipVTKObject::Point) && comp >= 0) {
 			QAction* hist = menu.addAction("Extract histogram");
 
-			hist->setProperty("QMimeData", QVariant::fromValue((QMimeData*)new VipMimeDataLazyEvaluation<VipVTKExtractHistogram*>([&]() { return extractVTKHistogram(pl, this->selectedObjects()); }, VipCoordinateSystem::Cartesian, hist)));
+			hist->setProperty("QMimeData",
+					  QVariant::fromValue((QMimeData*)new VipMimeDataLazyEvaluation<VipVTKExtractHistogram*>(
+					    [&]() { return extractVTKHistogram(pl, this->selectedObjects()); }, VipCoordinateSystem::Cartesian, hist)));
 
 			connect(hist, SIGNAL(triggered(bool)), this, SLOT(extractHistogram()));
 		}
@@ -3614,7 +3586,6 @@ void VipVTKObjectTreeWidget::itemPressed(QTreeWidgetItem* item, int)
 	connect(show_all, SIGNAL(triggered(bool)), this, SLOT(showAll()));
 	connect(save_xyzv, SIGNAL(triggered(bool)), this, SLOT(saveAttributeXYZValue()));
 	connect(save_points, SIGNAL(triggered(bool)), this, SLOT(saveXYZ()));
-	
 
 	PlotVipVTKObjectList objects;
 	for (int i = 0; i < selected.size(); ++i) {
@@ -3637,8 +3608,8 @@ void VipVTKObjectTreeWidget::itemPressed(QTreeWidgetItem* item, int)
 
 static void select(VipVTKObjectItem* item, bool s)
 {
-	auto *d = item->plotObject();
-	if(d) 
+	auto* d = item->plotObject();
+	if (d)
 		d->setSelected(s);
 
 	if (item->isSelected() != s)
@@ -3650,8 +3621,8 @@ static void select(VipVTKObjectItem* item, bool s)
 
 static void apply_selection(VipVTKObjectItem* item)
 {
-	auto *d = item->plotObject();
-	if(d)
+	auto* d = item->plotObject();
+	if (d)
 		d->setSelected(item->isSelected());
 
 	if (item->isSelected())
@@ -3670,8 +3641,8 @@ void VipVTKObjectTreeWidget::selectionChanged()
 	for (int i = 0; i < d_data->tree->topLevelItemCount(); ++i)
 		apply_selection(static_cast<VipVTKObjectItem*>(d_data->tree->topLevelItem(i)));
 
-	//TODO (?)
-	//view()->selectionChanged();
+	// TODO (?)
+	// view()->selectionChanged();
 
 	d_data->selected.clear();
 
@@ -3687,7 +3658,7 @@ void VipVTKObjectTreeWidget::selectionChanged()
 
 	PlotVipVTKObjectList lst = selectedObjects();
 	d_data->selectCount->setText(QString::number(lst.size()));
-	//if (lst.size())
+	// if (lst.size())
 	//	if (auto* plot = lst.last()->plotObject()) {
 	//		vipGetProcessingEditorToolWidget()->setPlotItem(plot);
 	//	}
@@ -3771,7 +3742,6 @@ void VipVTKObjectTreeWidget::deleteSelection()
 		this->remove(lst[i]);
 
 	cleanItem(d_data->inFile);
-
 }
 
 void VipVTKObjectTreeWidget::copySelection()
@@ -3800,7 +3770,7 @@ void VipVTKObjectTreeWidget::copySelection()
 				fname += "_";
 			else {
 				bool ok = false;
-				int num = fname.mid(idx + 1).toInt(&ok);
+				/*int num =*/fname.mid(idx + 1).toInt(&ok);
 				if (!ok)
 					fname += "_";
 				else
@@ -3861,23 +3831,22 @@ void VipVTKObjectTreeWidget::showAll()
 	d_data->inFile->setVisibility(VipVTKObjectItem::Visible);
 }
 
-
 void VipVTKObjectTreeWidget::extractHistogram()
-{	
+{
 	VipVTKPlayer* pl = VipVTKPlayer::fromChild(d_data->view);
 	if (!pl)
 		return;
 
 	if (VipVTKExtractHistogram* hist = extractVTKHistogram(pl, this->selectedObjects())) {
 		auto lst = vipCreatePlayersFromProcessing(hist, nullptr);
-		vipGetMainWindow()->openPlayers(lst);		
+		vipGetMainWindow()->openPlayers(lst);
 	}
 }
 
 void VipVTKObjectTreeWidget::saveAttributeXYZValue()
 {
 	VipXYZValueWidget* widget = new VipXYZValueWidget();
-	widget->SetDataObjects(fromPlotVipVTKObject( d_data->view->selectedObjects()));
+	widget->SetDataObjects(fromPlotVipVTKObject(d_data->view->selectedObjects()));
 
 	VipGenericDialog dialog(widget, "Select attributes");
 	if (dialog.exec() != QDialog::Accepted)
@@ -3890,7 +3859,7 @@ void VipVTKObjectTreeWidget::saveAttributeXYZValue()
 
 	VipXYZValueWidget::AttributeList attr = widget->SelectedAttributes();
 
-	VipVTKObjectList lst = fromPlotVipVTKObject( this->selectedObjects());
+	VipVTKObjectList lst = fromPlotVipVTKObject(this->selectedObjects());
 	if (lst.isEmpty()) {
 		VIP_LOG_ERROR("Empty selection");
 		return;
@@ -3987,11 +3956,11 @@ bool VipVTKObjectTreeWidget::eventFilter(QObject* watched, QEvent* evt)
 			QDropEvent* event = static_cast<QDropEvent*>(evt);
 			if (event->source() == d_data->tree) {
 				if (QTreeWidgetItem* it = d_data->tree->itemAt(event->VIP_EVT_POSITION())) {
-					if (const VipMimeDataProcessingObjectList* mime = qobject_cast<const VipMimeDataProcessingObjectList*>(static_cast<QDropEvent*>(evt)->mimeData())) {
-						bool is_file = false;
+					if (/*const VipMimeDataProcessingObjectList* mime =*/qobject_cast<const VipMimeDataProcessingObjectList*>(static_cast<QDropEvent*>(evt)->mimeData())) {
+						// bool is_file = false;
 						while (it) {
 							if (it == d_data->inFile) {
-								is_file = true;
+								// is_file = true;
 								break;
 							}
 							it = it->parent();
@@ -4158,8 +4127,6 @@ struct CreateProperty : public QWidget
 	}
 };
 
-
-
 class VipSelectDisplayedAttributeWidget::PrivateData
 {
 public:
@@ -4174,7 +4141,7 @@ public:
 	QAction* deleteAttributeAction;
 	QToolButton* deleteAttribute;
 	QToolButton* makeAttribute;
-	QMap<QString, PlotVipVTKObjectList > annotations;
+	QMap<QString, PlotVipVTKObjectList> annotations;
 
 	struct Attribute
 	{
@@ -4195,8 +4162,8 @@ VipSelectDisplayedAttributeWidget::VipSelectDisplayedAttributeWidget(VipVTKGraph
 	d_data->types->setToolTip("Available attributes types");
 	d_data->types->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 	d_data->types->addItems(QStringList() << "Field attributes"
-				      << "Point attributes"
-				      << "Cell attributes");
+					      << "Point attributes"
+					      << "Cell attributes");
 
 	d_data->attributes = new VipComboBox();
 	d_data->attributes->setToolTip("Available attributes");
@@ -4249,18 +4216,15 @@ VipSelectDisplayedAttributeWidget::VipSelectDisplayedAttributeWidget(VipVTKGraph
 	connect(new_interp_points_attribute, SIGNAL(triggered(bool)), this, SLOT(CreateInterpolatedPointsAttribute()));
 }
 
-VipSelectDisplayedAttributeWidget ::~VipSelectDisplayedAttributeWidget()
-{
-}
+VipSelectDisplayedAttributeWidget::~VipSelectDisplayedAttributeWidget() {}
 
 void VipSelectDisplayedAttributeWidget::setPendingDisplayedAttribute(VipVTKObject::AttributeType type, const QString& name, int comp)
 {
-	if (!setDisplayedAttribute(type, name, comp)) 
+	if (!setDisplayedAttribute(type, name, comp))
 		d_data->pending.reset(new PrivateData::Attribute{ type, name, comp });
 	else
 		d_data->pending.reset();
 }
-
 
 void VipSelectDisplayedAttributeWidget::UpdateAttributeWidgets(VipVTKObject::AttributeType t, const QString& attr, int comp)
 {
@@ -4391,7 +4355,7 @@ void VipSelectDisplayedAttributeWidget::dataChanged()
 		if (this->setDisplayedAttribute(type, attr, comp, false))
 			d_data->pending.reset();
 	}
-	else if(d_data->pending){
+	else if (d_data->pending) {
 		if (this->setDisplayedAttribute(d_data->pending->type, d_data->pending->name, d_data->pending->comp))
 			d_data->pending.reset();
 	}
@@ -4433,7 +4397,7 @@ bool VipSelectDisplayedAttributeWidget::setDisplayedAttribute(VipVTKObject::Attr
 		}
 		DisplaySelectedAttribue(true);
 
-		Q_EMIT VipVTKPlayer::fromChild( d_data->view)->displayedAttributeChanged();
+		Q_EMIT VipVTKPlayer::fromChild(d_data->view)->displayedAttributeChanged();
 		return true;
 	}
 	else {
@@ -4545,7 +4509,7 @@ void VipSelectDisplayedAttributeWidget::DisplaySelectedAttribue(bool display)
 
 void VipSelectDisplayedAttributeWidget::DisplaySelectedScalarAttribue(bool display)
 {
-	
+
 	// consider only points attributes
 	if (display && d_data->attributes->currentIndex() != 0) {
 		d_data->view->annotationLegend()->setVisible(false);
@@ -4569,8 +4533,8 @@ void VipSelectDisplayedAttributeWidget::DisplaySelectedScalarAttribue(bool displ
 			// apply auto scale
 			if (d_data->view->area()->colorMapAxis()->isAutoScale()) {
 				double min, max;
-				if (d_data->view->findPointAttributeBounds(objects,type, attr, comp, &min, &max)) {
-					//if (min == max)
+				if (d_data->view->findPointAttributeBounds(objects, type, attr, comp, &min, &max)) {
+					// if (min == max)
 					//	max++;
 					d_data->view->table()->SetRange(min, max);
 				}
@@ -4613,12 +4577,12 @@ void VipSelectDisplayedAttributeWidget::DisplaySelectedScalarAttribue(bool displ
 								if (m->GetScalarMode() != VTK_SCALAR_MODE_USE_CELL_DATA)
 									m->SetScalarModeToUseCellData();
 							}
-							if (!m->GetColorMode() != VTK_COLOR_MODE_MAP_SCALARS)
+							if (m->GetColorMode() != VTK_COLOR_MODE_MAP_SCALARS)
 								m->SetColorModeToMapScalars();
 							m->SelectColorArray(comp);
 							m->SetLookupTable(d_data->view->table());
 							m->SetScalarRange(range[0], range[1]);
-							//m->Modified();//TEST
+							// m->Modified();//TEST
 						}
 						else {
 							m->ScalarVisibilityOn();
@@ -4629,7 +4593,7 @@ void VipSelectDisplayedAttributeWidget::DisplaySelectedScalarAttribue(bool displ
 						}
 					}
 				}
-				
+
 				// notify the color map that it needs to recompute its scale div
 				plots[i]->markColorMapDirty();
 			}
@@ -4748,7 +4712,7 @@ void VipSelectDisplayedAttributeWidget::DeleteSelectedAttribue()
 	QString name = this->currentAttribute();
 
 	if (lst.size() > 0 && type != VipVTKObject::Unknown && name != "None") {
-		QMessageBox::StandardButton b = vipQuestion( "remove attribute", "Do you want to remove selected attribute?");
+		QMessageBox::StandardButton b = vipQuestion("remove attribute", "Do you want to remove selected attribute?");
 		if (b == QMessageBox::Yes) {
 			setDisplayedAttribute(VipVTKObject::Unknown, "None", 0);
 
@@ -4831,7 +4795,7 @@ void VipSelectDisplayedAttributeWidget::AttributeSelectionChanged()
 
 		d_data->component->blockSignals(true);
 
-		if (isColorAttribute(fromPlotVipVTKObject(d_data->view->objects()),type, attr))
+		if (isColorAttribute(fromPlotVipVTKObject(d_data->view->objects()), type, attr))
 			comp = -1;
 		else if (comp == -1)
 			comp = 0;
@@ -4865,7 +4829,6 @@ VipVTKObject::AttributeType VipSelectDisplayedAttributeWidget::StringToType(cons
 	else
 		return VipVTKObject::Unknown;
 }
-
 
 /**
 /// @brief Add a horizontal or vertical resize grip to a widget inside a layout/
@@ -5026,16 +4989,11 @@ bool VipVTKPlayerToolWidget::setPlayer(VipAbstractPlayer* player)
 	return pl != nullptr;
 }
 
-VipVTKPlayerToolWidget* vipGetVTKPlayerToolWidget(VipMainWindow* parent )
+VipVTKPlayerToolWidget* vipGetVTKPlayerToolWidget(VipMainWindow* parent)
 {
 	static VipVTKPlayerToolWidget* inst = new VipVTKPlayerToolWidget(parent);
 	return inst;
 }
-
-
-
-
-
 
 static VipLineEdit* makeLineEdit(const QString& placeholder, const QString& tooltip)
 {
@@ -5442,10 +5400,6 @@ void VipCubeAxesActorWidget::updateActor()
 	d_data->view->refresh();
 }
 
-
-
-
-
 static VipVTKPlayerOptions _vtk_player_options;
 
 const VipVTKPlayerOptions& VipVTKPlayerOptions::get()
@@ -5456,8 +5410,6 @@ const VipVTKPlayerOptions& VipVTKPlayerOptions::get()
 void VipVTKPlayerOptions::set(const VipVTKPlayerOptions& opts)
 {
 	_vtk_player_options = opts;
-
-
 }
 
 void VipVTKPlayerOptions::save(VipArchive& arch) const
@@ -5465,7 +5417,7 @@ void VipVTKPlayerOptions::save(VipArchive& arch) const
 	arch.content("lighting", lighting);
 	arch.content("orientationWidget", orientationWidget);
 	arch.content("showHideFOVItems", showHideFOVItems);
-	arch.content("defaultObjectColor", toQColor( VipVTKObject::defaultObjectColor()));
+	arch.content("defaultObjectColor", toQColor(VipVTKObject::defaultObjectColor()));
 	arch.content("decimateOnMove", decimateOnMove);
 }
 void VipVTKPlayerOptions::restore(VipArchive& arch)
@@ -5480,8 +5432,6 @@ void VipVTKPlayerOptions::restore(VipArchive& arch)
 	arch.content("decimateOnMove", decimateOnMove);
 }
 
-
-
 class VipVTKPlayer::PrivateData
 {
 public:
@@ -5493,7 +5443,7 @@ public:
 	QPointer<QWidget> leftWidget;
 	QPointer<VipProcessingPool> pool;
 
-	VipCubeAxesActorWidget *axesEditor;
+	VipCubeAxesActorWidget* axesEditor;
 
 	QToolButton* camera;
 	QAction* show_legend;
@@ -5517,8 +5467,6 @@ VipVTKPlayer::VipVTKPlayer(QWidget* parent)
   : VipVideoPlayer(new VipVTKGraphicsView(), parent)
 {
 	VIP_CREATE_PRIVATE_DATA();
-
-	
 
 	// disable the ImageProcessing plugin on this player
 	this->setProperty("NoImageProcessing", true);
@@ -5552,14 +5500,14 @@ VipVTKPlayer::VipVTKPlayer(QWidget* parent)
 	d_data->properties = new VipSelectDisplayedAttributeWidget(d_data->view);
 	d_data->properties->setStyleSheet("QToolBar {border-style: flat; spacing: 3px;}");
 
-	//d_data->tree->setStyleSheet("QWidget { background-color: transparent; }");
+	// d_data->tree->setStyleSheet("QWidget { background-color: transparent; }");
 	d_data->tree->resize(100, d_data->tree->height());
 
-	//d_data->fov->setStyleSheet("QWidget { background-color: transparent; }");
+	// d_data->fov->setStyleSheet("QWidget { background-color: transparent; }");
 	d_data->fov->resize(200, d_data->fov->height());
 
 	QSplitter* left = new QSplitter(Qt::Vertical);
-	//left->setStyleSheet("QSplitter { background-color: transparent; }");
+	// left->setStyleSheet("QSplitter { background-color: transparent; }");
 	left->addWidget(d_data->tree);
 	left->addWidget(d_data->fov);
 	d_data->splitter = left;
@@ -5569,13 +5517,12 @@ VipVTKPlayer::VipVTKPlayer(QWidget* parent)
 	lay->addWidget(left);
 	d_data->leftWidget->setLayout(lay);
 
-	//new ResizableWidget(Qt::Horizontal, d_data->leftWidget);
-	//this->gridLayout()->addWidget(d_data->leftWidget, 9, 9, 3, 1);
-	//this->gridLayout()->setColumnStretch(10, 2);
+	// new ResizableWidget(Qt::Horizontal, d_data->leftWidget);
+	// this->gridLayout()->addWidget(d_data->leftWidget, 9, 9, 3, 1);
+	// this->gridLayout()->setColumnStretch(10, 2);
 
 	d_data->tree->hide();
 	// fov->hide();
-
 
 	QAction* first = toolBar()->actions().first();
 	d_data->open_file = new QAction();
@@ -5586,7 +5533,7 @@ VipVTKPlayer::VipVTKPlayer(QWidget* parent)
 	d_data->open_dir->setToolTip("Add data directory to this player (CAD files, FOV)");
 	toolBar()->insertAction(first, d_data->open_dir);
 	toolBar()->insertAction(d_data->open_dir, d_data->open_file);
-	
+
 	d_data->show_legend = toolBar()->addAction(vipIcon("show_legend.png"), "Show/hide the legend");
 	d_data->show_legend->setCheckable(true);
 
@@ -5612,7 +5559,6 @@ VipVTKPlayer::VipVTKPlayer(QWidget* parent)
 	d_data->camera = camera;
 	connect(camera, SIGNAL(clicked(bool)), this, SLOT(setAutoCamera(bool)));
 
-
 	d_data->sharedCamera = toolBar()->addAction(vipIcon("zoom.png"), "<b>Shared zoom</b><br>Zooming or panning within a video will apply the same zoom/panning to other videos in this workspace.");
 	d_data->sharedCamera->setCheckable(true);
 	connect(d_data->sharedCamera, SIGNAL(triggered(bool)), this, SLOT(setSharedCamera(bool)));
@@ -5621,7 +5567,6 @@ VipVTKPlayer::VipVTKPlayer(QWidget* parent)
 
 	d_data->axesEditor = new VipCubeAxesActorWidget();
 	d_data->axesEditor->setView(d_data->view);
-
 
 	QToolButton* show_axes = new QToolButton();
 	show_axes->setAutoRaise(true);
@@ -5654,7 +5599,7 @@ VipVTKPlayer::VipVTKPlayer(QWidget* parent)
 
 	toolBar()->addWidget(d_data->properties);
 
-	//d_data->save_image->setVisible(false);
+	// d_data->save_image->setVisible(false);
 
 	this->plotWidget2D()->area()->canvas()->boxStyle().setBorderPen(QPen(Qt::NoPen));
 	// we want to catch the mouse events on the canvas
@@ -5667,7 +5612,7 @@ VipVTKPlayer::VipVTKPlayer(QWidget* parent)
 	connect(d_data->orientation_axes, SIGNAL(triggered(bool)), view(), SLOT(setOrientationMarkerWidgetVisible(bool)));
 	connect(d_data->light, SIGNAL(triggered(bool)), view(), SLOT(setLighting(bool)));
 	connect(d_data->decimate, SIGNAL(triggered(bool)), view(), SLOT(setDecimateOnMove(bool)));
-	//connect(d_data->save_image, SIGNAL(triggered(bool)), this, SLOT(saveImage()));
+	// connect(d_data->save_image, SIGNAL(triggered(bool)), this, SLOT(saveImage()));
 	connect(d_data->open_file, SIGNAL(triggered(bool)), this, SLOT(loadCadFiles()));
 	connect(d_data->open_dir, SIGNAL(triggered(bool)), this, SLOT(loadCadDirectory()));
 	connect(d_data->tracking, SIGNAL(triggered(bool)), this, SLOT(setTrackingEnable(bool)));
@@ -5695,7 +5640,6 @@ VipVTKPlayer::VipVTKPlayer(QWidget* parent)
 	setLighting(VipVTKPlayerOptions::get().lighting);
 	setOrientationMarkerWidgetVisible(VipVTKPlayerOptions::get().orientationWidget);
 	setDecimateOnMove(VipVTKPlayerOptions::get().decimateOnMove);
-
 }
 
 VipVTKPlayer::~VipVTKPlayer()
@@ -5772,13 +5716,13 @@ void VipVTKPlayer::applyThisCameraToAll()
 			pl->view()->renderer()->GetActiveCamera()->DeepCopy(cam);
 			pl->setProperty("_vip_watched", true);
 			pl->view()->widget()->applyCameraToAllLayers();
-			pl->view()->immediateRefresh(); 
-			// This seems to be the only way to properly update another renderer window 
+			pl->view()->immediateRefresh();
+			// This seems to be the only way to properly update another renderer window
 			// without glitches
 			pl->view()->widget()->simulateMouseClick(QPoint(), QPoint());
 		}
 
-		for (VipVTKPlayer* pl : pls) 
+		for (VipVTKPlayer* pl : pls)
 			pl->setProperty("_vip_watched", false);
 	}
 }
@@ -5793,10 +5737,10 @@ void VipVTKPlayer::setPendingCurrentCamera(const VipFieldOfView& fov)
 }
 void VipVTKPlayer::setPendingVisibleAttribute(VipVTKObject::AttributeType type, const QString& name, int comp)
 {
-	attributes()->setPendingDisplayedAttribute( type, name, comp );
+	attributes()->setPendingDisplayedAttribute(type, name, comp);
 }
 
-void VipVTKPlayer::applyDelayedPendingActions(const VipFieldOfView& fov) 
+void VipVTKPlayer::applyDelayedPendingActions(const VipFieldOfView& fov)
 {
 	QSize min_size = view()->minimumSize();
 	QSize new_min_size = view()->size() + QSize(1, 0);
@@ -5806,11 +5750,11 @@ void VipVTKPlayer::applyDelayedPendingActions(const VipFieldOfView& fov)
 
 	QMetaObject::invokeMethod(view(), "resetCamera", Qt::QueuedConnection);
 	if (!fov.name.isEmpty())
-		QMetaObject::invokeMethod(view(), "setCurrentCamera", Qt::QueuedConnection,Q_ARG(VipFieldOfView,fov));
+		QMetaObject::invokeMethod(view(), "setCurrentCamera", Qt::QueuedConnection, Q_ARG(VipFieldOfView, fov));
 }
 
 void VipVTKPlayer::applyPendingActions()
-{	
+{
 
 	// Apply visible FOV pyramids
 	QStringList names = d_data->pendingVisibleFOV ? *d_data->pendingVisibleFOV : QStringList();
@@ -5914,7 +5858,6 @@ void VipVTKPlayer::setDecimateOnMove(bool enable)
 	view()->setDecimateOnMove(enable);
 }
 
-
 void VipVTKPlayer::extractROIs()
 {
 	QList<VipPlotShape*> shapes = view()->area()->findItems<VipPlotShape*>(QString(), 1, 1);
@@ -5981,8 +5924,7 @@ void VipVTKPlayer::loadCadFiles()
 	QStringList filters = VipIODevice::possibleReadFilters(QString(), QByteArray(), QVariant::fromValue(VipVTKObject()));
 	filters += VipIODevice::possibleReadFilters(QString(), QByteArray(), QVariant::fromValue(VipFieldOfView()));
 	vipUnique(filters);
-	QString filter =
-	  filters.join(";;"); //"Any files(" + (vtkFileFilters()+ imageFilters() <<"*.fov").join(" ") +  ");; CAD files(" + vtkFileFilters().join(" ") +  ");; FOV files(*.fov))";
+	QString filter = filters.join(";;"); //"Any files(" + (vtkFileFilters()+ imageFilters() <<"*.fov").join(" ") +  ");; CAD files(" + vtkFileFilters().join(" ") +  ");; FOV files(*.fov))";
 	QStringList lst = VipFileDialog::getOpenFileNames(nullptr, "Open data files", filter);
 
 	VipPathList paths;
@@ -6069,8 +6011,6 @@ void VipVTKPlayer::cameraChanged()
 	if (isSharedCamera())
 		applyThisCameraToAll();
 }
-
-
 
 #include <QTextDocument>
 #include <qclipboard.h>
@@ -6173,7 +6113,7 @@ static void setMainWidget(VipDragWidget* drag, VipVTKPlayer* player)
 static VipArchive& operator<<(VipArchive& arch, const VipVTKPlayer* w)
 {
 	// left widget max width and splitter size
-	int max_width = w->leftWidget()->maximumWidth();
+	// int max_width = w->leftWidget()->maximumWidth();
 	arch.content("max_width", w->leftWidget()->maximumWidth());
 	arch.content("splitter_state", w->verticalSplitter()->saveState());
 
@@ -6195,7 +6135,6 @@ static VipArchive& operator<<(VipArchive& arch, const VipVTKPlayer* w)
 	arch.content("orientation_widget_visible", w->view()->orientationMarkerWidgetVisible());
 	arch.content("axes_visible", w->view()->axesVisible());
 	arch.content("lighting", w->view()->lighting());
-
 
 	arch.content("VipVTKGraphicsView", w->view());
 	arch.content("VipVTKObjectTreeWidget", w->tree());
@@ -6219,7 +6158,7 @@ static VipArchive& operator>>(VipArchive& arch, VipVTKPlayer* w)
 	arch.save();
 	bool auto_camera = true;
 	// auto camera
-	if (arch.content("auto_camera", auto_camera)) 
+	if (arch.content("auto_camera", auto_camera))
 		w->setAutoCamera(auto_camera);
 	else
 		arch.restore();
@@ -6237,10 +6176,10 @@ static VipArchive& operator>>(VipArchive& arch, VipVTKPlayer* w)
 	int comp = arch.read("attribute_comp").toInt();
 	w->setPendingVisibleAttribute((VipVTKObject::AttributeType)type, name, comp);
 
-	w->setOrientationMarkerWidgetVisible( arch.read("orientation_widget_visible").toBool());
+	w->setOrientationMarkerWidgetVisible(arch.read("orientation_widget_visible").toBool());
 	w->setAxesVisible(arch.read("axes_visible").toBool());
 	w->setLighting(arch.read("lighting").toBool());
-	
+
 	arch.content("VipVTKGraphicsView", w->view());
 	arch.content("VipVTKObjectTreeWidget", w->tree());
 	arch.content("VipFOVTreeWidget", w->fov());
@@ -6249,9 +6188,6 @@ static VipArchive& operator>>(VipArchive& arch, VipVTKPlayer* w)
 	w->view()->resetCamera();
 	return arch;
 }
-
-
-
 
 class VipVTKPlayerOptionPage::PrivateData
 {
@@ -6262,7 +6198,6 @@ public:
 	QCheckBox decimateOnMove;
 	VipColorWidget defaultObjectColor;
 };
-
 
 VipVTKPlayerOptionPage::VipVTKPlayerOptionPage(QWidget* parent)
   : VipPageOption(parent)
@@ -6299,10 +6234,10 @@ VipVTKPlayerOptionPage::VipVTKPlayerOptionPage(QWidget* parent)
 	lay->addWidget(new QLabel("Default 3D object color"), row, 0, Qt::AlignLeft);
 	lay->addWidget(&d_data->defaultObjectColor, row++, 1, Qt::AlignLeft);
 
-	lay->addWidget(&d_data->decimateOnMove, row++, 0, 1,2, Qt::AlignLeft);
+	lay->addWidget(&d_data->decimateOnMove, row++, 0, 1, 2, Qt::AlignLeft);
 
 	QVBoxLayout* vlay = new QVBoxLayout();
-	vlay->setContentsMargins(0,0,0,0);
+	vlay->setContentsMargins(0, 0, 0, 0);
 	vlay->addLayout(lay);
 	vlay->addStretch(1);
 
@@ -6310,7 +6245,7 @@ VipVTKPlayerOptionPage::VipVTKPlayerOptionPage(QWidget* parent)
 }
 VipVTKPlayerOptionPage::~VipVTKPlayerOptionPage() {}
 
-void VipVTKPlayerOptionPage::applyPage() 
+void VipVTKPlayerOptionPage::applyPage()
 {
 	VipVTKPlayerOptions opts;
 	opts.lighting = d_data->lighting.isChecked();
@@ -6318,7 +6253,7 @@ void VipVTKPlayerOptionPage::applyPage()
 	opts.showHideFOVItems = d_data->showHideFOVItems.isChecked();
 	opts.decimateOnMove = d_data->decimateOnMove.isChecked();
 	QColor defaultObjectColor = d_data->defaultObjectColor.color();
-	VipVTKObject::setDefaultObjectColor(vipFromQColor( defaultObjectColor));
+	VipVTKObject::setDefaultObjectColor(vipFromQColor(defaultObjectColor));
 
 	VipVTKPlayerOptions::set(opts);
 
@@ -6330,7 +6265,7 @@ void VipVTKPlayerOptionPage::applyPage()
 		p->setDecimateOnMove(opts.decimateOnMove);
 	}
 }
-void VipVTKPlayerOptionPage::updatePage() 
+void VipVTKPlayerOptionPage::updatePage()
 {
 	VipVTKPlayerOptions opts = VipVTKPlayerOptions::get();
 
@@ -6341,11 +6276,7 @@ void VipVTKPlayerOptionPage::updatePage()
 	d_data->decimateOnMove.setChecked(opts.decimateOnMove);
 }
 
-
-
-
-
-static QList<QAction*> generateActionsForVTKPlayer(VipPlotShape* , VipVTKPlayer* player)
+static QList<QAction*> generateActionsForVTKPlayer(VipPlotShape*, VipVTKPlayer* player)
 {
 	QList<QAction*> res;
 
@@ -6364,12 +6295,9 @@ static QList<QAction*> generateActionsForVTKPlayer(VipPlotShape* , VipVTKPlayer*
 		QAction* extractROI = new QAction("Create Region Of Interset", nullptr);
 		QObject::connect(extractROI, &QAction::triggered, player, &VipVTKPlayer::extractROIs);
 		res.push_back(extractROI);
-
 	}
 	return res;
 }
-
-
 
 VipVTKShapesInfos::VipVTKShapesInfos(VipAbstractPlayer* pl)
   : VipAdditionalInfo(pl)
@@ -6380,7 +6308,7 @@ VipVTKShapesInfos::VipVTKShapesInfos(VipAbstractPlayer* pl)
 	}
 }
 
-void VipVTKShapesInfos::requireUpdate(qint64 )
+void VipVTKShapesInfos::requireUpdate(qint64)
 {
 	this->apply();
 }
@@ -6389,7 +6317,7 @@ void VipVTKShapesInfos::apply()
 {
 	VipProcInfo map;
 
-	VipVTKPlayer* pl = qobject_cast<VipVTKPlayer*>( player());
+	VipVTKPlayer* pl = qobject_cast<VipVTKPlayer*>(player());
 	if (!pl || !pl->plotWidget2D())
 		return;
 
@@ -6408,11 +6336,10 @@ void VipVTKShapesInfos::apply()
 	outputAt(0)->setData(create(QVariant::fromValue(infos)));
 }
 
-static VipVTKShapesInfos* extractVTKShapesInfos(VipVTKPlayer* p, VipOutput*, const QVariant&)
+/*static VipVTKShapesInfos* extractVTKShapesInfos(VipVTKPlayer* p, VipOutput*, const QVariant&)
 {
 	return new VipVTKShapesInfos(p);
-}
-
+}*/
 
 /**\internal Create a VipDisplayVTKObject object from a VipVTKObject data*/
 static VipDisplayVTKObject* createDisplayDataObject(const VipVTKObject& data, VipAbstractPlayer* pl, const VipAnyData& any)
@@ -6494,10 +6421,9 @@ static QList<VipAbstractPlayer*> createPlayerFromDisplayFOV(VipDisplayFieldOfVie
 	return QList<VipAbstractPlayer*>() << player;
 }
 
-
 static int registerOperators()
 {
-	//VipFDProcessingOutputInfo().append<VipVTKShapesInfos*(VipVTKPlayer*, VipOutput*, const QVariant&)>(extractVTKShapesInfos);
+	// VipFDProcessingOutputInfo().append<VipVTKShapesInfos*(VipVTKPlayer*, VipOutput*, const QVariant&)>(extractVTKShapesInfos);
 
 	vipFDCreateDisplayFromData().append<VipDisplayVTKObject*(const VipVTKObject&, VipAbstractPlayer*, const VipAnyData&)>(createDisplayDataObject);
 	vipFDCreateDisplayFromData().append<VipDisplayVTKObject*(const VipVTKObject&, VipVTKPlayer*, const VipAnyData&)>(createDisplayDataObjectTokida);
@@ -6506,7 +6432,6 @@ static int registerOperators()
 
 	vipFDCreatePlayersFromProcessing().append<QList<VipAbstractPlayer*>(VipDisplayVTKObject*, VipAbstractPlayer*, VipOutput*, QObject*)>(createTokidaPlayerFromDisplay);
 	vipFDCreatePlayersFromProcessing().append<QList<VipAbstractPlayer*>(VipDisplayFieldOfView*, VipAbstractPlayer*, VipOutput*, QObject*)>(createPlayerFromDisplayFOV);
-
 
 	vipRegisterArchiveStreamOperators<VipVTKPlayer*>();
 	VipFDItemRightClick().append<QList<QAction*>(VipPlotItem*, VipVTKPlayer*)>(onRightClick);

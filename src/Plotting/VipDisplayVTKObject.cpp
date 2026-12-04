@@ -5,7 +5,7 @@
 #include "VipPainter.h"
 #include "VipPlotGrid.h"
 
-//#include <vtkRenderingOpenGL2.h>
+// #include <vtkRenderingOpenGL2.h>
 #include <vtkDataSet.h>
 #include <vtkPointData.h>
 #include <vtkCellData.h>
@@ -28,7 +28,6 @@
 #include <vtkGraph.h>
 #include <vtkPolyDataMapper.h>
 
-
 #include <QGraphicsSceneMouseEvent>
 #include <QLinearGradient>
 
@@ -37,7 +36,6 @@
 VTK_MODULE_INIT(vtkInteractionStyle)
 VTK_MODULE_INIT(vtkRenderingFreeType)
 VTK_MODULE_INIT(vtkRenderingOpenGL2)
-
 
 // The renderer of a layer, or null when the index is out of range. The layer was
 // clamped below only when both the actor and the view exist, while the member is
@@ -70,16 +68,16 @@ public:
 	vtkSmartPointer<vtkMapper> mapper;
 	vtkSmartPointer<vtkActor> actor;
 
-	//If the plot item does not have a valid VipVTKObject, it won't be added to the VipVTKGraphicsView.
-	//Therefore, we store the output VipVTKGraphicsView object to add later the VipPlotVTKObject when it has a valid VipVTKObject.
+	// If the plot item does not have a valid VipVTKObject, it won't be added to the VipVTKGraphicsView.
+	// Therefore, we store the output VipVTKGraphicsView object to add later the VipPlotVTKObject when it has a valid VipVTKObject.
 	QPointer<VipVTKGraphicsView> pendingView;
 	std::unique_ptr<VipVTKObject> pendingAttributes;
 
 	QPainterPath shape;
 };
 
-VipPlotVTKObject::VipPlotVTKObject(const VipText & title)
-	:VipPlotItemDataType(title)
+VipPlotVTKObject::VipPlotVTKObject(const VipText& title)
+  : VipPlotItemDataType(title)
 {
 	VIP_CREATE_PRIVATE_DATA();
 
@@ -110,10 +108,10 @@ VipPlotVTKObject::~VipPlotVTKObject()
 					static_cast<vtkRenderer*>(c)->RemoveActor(d_data->actor);
 			}
 	}
-
 }
 
-QString VipPlotVTKObject::dataName() const {
+QString VipPlotVTKObject::dataName() const
+{
 
 	/* if (VipDisplayObject* obj = this->property("VipDisplayObject").value<VipDisplayObject*>()) {
 		return obj->inputAt(0)->probe().name();
@@ -121,7 +119,7 @@ QString VipPlotVTKObject::dataName() const {
 	return rawData().dataName();
 }
 
-bool VipPlotVTKObject::hasActor() const 
+bool VipPlotVTKObject::hasActor() const
 {
 	return d_data->actor.GetPointer() != nullptr;
 }
@@ -140,7 +138,6 @@ void VipPlotVTKObject::range(double* range, int component) const
 {
 	auto data = rawData();
 	auto lock = vipLockVTKObjects(data);
-
 
 	range[0] = range[1] = vtkMath::Nan();
 
@@ -203,7 +200,6 @@ void VipPlotVTKObject::range(double* range, int component) const
 	}*/
 }
 
-
 void VipPlotVTKObject::bounds(double bounds[6]) const
 {
 	auto lock = vipLockVTKObjects(rawData());
@@ -211,30 +207,27 @@ void VipPlotVTKObject::bounds(double bounds[6]) const
 		d_data->actor->GetBounds(bounds);
 }
 
-
-VipInterval VipPlotVTKObject::plotInterval(const VipInterval & ) const
+VipInterval VipPlotVTKObject::plotInterval(const VipInterval&) const
 {
 	VipVTKObject dat = data().value<VipVTKObject>();
-	if (dat)
-	{
+	if (dat) {
 		double rn[2];
 		int comp = -1;
-		if(vtkMapper * m = d_data->mapper)
+		if (vtkMapper* m = d_data->mapper)
 			comp = m->GetArrayId();
-		
+
 		this->range(rn, comp);
-		if(vtkMath::IsNan(rn[0]))
-			return  VipInterval();
+		if (vtkMath::IsNan(rn[0]))
+			return VipInterval();
 		else
-			return  VipInterval(rn[0],rn[1]);
+			return VipInterval(rn[0], rn[1]);
 	}
 	return VipInterval();
 }
 
 QPainterPath VipPlotVTKObject::shape() const
 {
-	if (VipVTKGraphicsView * v = qobject_cast<VipVTKGraphicsView*>(this->view()))
-	{
+	if (VipVTKGraphicsView* v = qobject_cast<VipVTKGraphicsView*>(this->view())) {
 		VipVTKObject dat = data().value<VipVTKObject>();
 		const auto sh = v->contours()->Shape(this);
 		if (!sh.isEmpty())
@@ -267,33 +260,32 @@ void VipPlotVTKObject::setAxes(const QList<VipAbstractScale*>& axes, VipCoordina
 			this->setColorMap(_new->area()->colorMapAxis());
 		this->setZValue(_new->area()->canvas()->zValue() + 10);
 	}
-	
+
 	buildMapperAndActor(rawData(), true);
 }
 
-void VipPlotVTKObject::drawSelected(QPainter * p, const VipCoordinateSystemPtr &m) const
+void VipPlotVTKObject::drawSelected(QPainter* p, const VipCoordinateSystemPtr& m) const
 {
 	return draw(p, m);
 }
 
-void VipPlotVTKObject::draw(QPainter * p, const VipCoordinateSystemPtr & ) const
+void VipPlotVTKObject::draw(QPainter* p, const VipCoordinateSystemPtr&) const
 {
 	p->resetTransform();
-	if(VipVTKObject dat = data().value<VipVTKObject>())
-		if(isSelected() || d_data->hover)
-			if (VipVTKGraphicsView * v = qobject_cast<VipVTKGraphicsView*>(this->view()))
-				if(v->contours()->IsEnabled())
-				{
-					p->setRenderHints(QPainter::Antialiasing );
+	if (VipVTKObject dat = data().value<VipVTKObject>())
+		if (isSelected() || d_data->hover)
+			if (VipVTKGraphicsView* v = qobject_cast<VipVTKGraphicsView*>(this->view()))
+				if (v->contours()->IsEnabled()) {
+					p->setRenderHints(QPainter::Antialiasing);
 
-					//draw the object outlines
+					// draw the object outlines
 					p->setPen(QPen(selectedColor(), 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
 
 					const QList<QPolygonF> pl = v->contours()->Outlines(this);
 					for (int i = 0; i < pl.size(); ++i)
 						p->drawPolygon(pl[i]);
-					
-					//draw the object closest picked point
+
+					// draw the object closest picked point
 					QColor c = selectedColor();
 					p->setPen(QPen(c, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
 					c.setAlpha(200);
@@ -302,23 +294,20 @@ void VipPlotVTKObject::draw(QPainter * p, const VipCoordinateSystemPtr & ) const
 					QPointF pos;
 					QPolygonF cell;
 					int object_id = v->contours()->ObjectId(d_data->mouse);
-					int point_id = v->contours()->ClosestPointId(object_id, d_data->mouse,&pos,&cell);
-					if (point_id >= 0)
-					{
-						p->drawEllipse(QRectF(pos - QPointF(3,3), pos + QPointF(3, 3)));
+					int point_id = v->contours()->ClosestPointId(object_id, d_data->mouse, &pos, &cell);
+					if (point_id >= 0) {
+						p->drawEllipse(QRectF(pos - QPointF(3, 3), pos + QPointF(3, 3)));
 					}
-					//draw the underlying cell
-					if (cell.size())
-					{
+					// draw the underlying cell
+					if (cell.size()) {
 						p->drawPolygon(cell);
 					}
-
 				}
 }
 
-QRectF VipPlotVTKObject::drawLegend(QPainter * painter, const QRectF & rect, int ) const
+QRectF VipPlotVTKObject::drawLegend(QPainter* painter, const QRectF& rect, int) const
 {
-	
+
 	painter->setRenderHints(this->renderHints());
 
 	VipBoxStyle bs;
@@ -329,7 +318,7 @@ QRectF VipPlotVTKObject::drawLegend(QPainter * painter, const QRectF & rect, int
 	bs.setBorderPen(QPen(c.darker()));
 	bs.computeRect(rect);
 	bs.drawBackground(painter);
-	
+
 	return rect;
 }
 
@@ -351,42 +340,34 @@ void VipPlotVTKObject::hoverLeaveEvent(QGraphicsSceneHoverEvent*)
 
 void VipPlotVTKObject::hoverMoveEvent(QGraphicsSceneHoverEvent* event)
 {
-	//set this plot item data as the highlighted object in order to pick cells and points from it
+	// set this plot item data as the highlighted object in order to pick cells and points from it
 	if (VipVTKObject dat = data().value<VipVTKObject>())
 		if (isSelected() || d_data->hover)
-			if (VipVTKGraphicsView * v = qobject_cast<VipVTKGraphicsView*>(this->view()))
-			{
+			if (VipVTKGraphicsView* v = qobject_cast<VipVTKGraphicsView*>(this->view())) {
 				d_data->mouse = v->mapFromScene(event->scenePos());
 				v->contours()->SetHighlightedData(this);
 			}
 }
 
-void VipPlotVTKObject::mousePressEvent(QGraphicsSceneMouseEvent * )
-{
-	
-}
+void VipPlotVTKObject::mousePressEvent(QGraphicsSceneMouseEvent*) {}
 
-void VipPlotVTKObject::mouseMoveEvent(QGraphicsSceneMouseEvent * event)
+void VipPlotVTKObject::mouseMoveEvent(QGraphicsSceneMouseEvent* event)
 {
 	event->ignore();
 }
 
-void VipPlotVTKObject::mouseReleaseEvent(QGraphicsSceneMouseEvent * event)
+void VipPlotVTKObject::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)
 {
-	if (testItemAttribute(IgnoreMouseEvents ))
-	{
+	if (testItemAttribute(IgnoreMouseEvents)) {
 		event->ignore();
 		return;
 	}
 
-	if (event->button() == Qt::LeftButton)
-	{
-		if (event->buttonDownPos(Qt::LeftButton) == event->pos())
-		{
-			//select the item
-			if (VipVTKObject dat = data().value<VipVTKObject>())
-			{
-				bool inside_shape = shape().contains(event->pos());//isUnderPoint(event->pos());
+	if (event->button() == Qt::LeftButton) {
+		if (event->buttonDownPos(Qt::LeftButton) == event->pos()) {
+			// select the item
+			if (VipVTKObject dat = data().value<VipVTKObject>()) {
+				bool inside_shape = shape().contains(event->pos()); // isUnderPoint(event->pos());
 				bool ctrl_down = (event->modifiers() & Qt::ControlModifier);
 				bool was_selected = isSelected();
 				bool selected = inside_shape;
@@ -395,17 +376,15 @@ void VipPlotVTKObject::mouseReleaseEvent(QGraphicsSceneMouseEvent * event)
 
 				this->setSelected(selected);
 
-				if (!ctrl_down && !(was_selected && selected))
-				{
-					//unselect all other items
-					QList<QGraphicsItem *> items;
+				if (!ctrl_down && !(was_selected && selected)) {
+					// unselect all other items
+					QList<QGraphicsItem*> items;
 					if (parentItem())
 						items = parentItem()->childItems();
 					else if (scene())
 						items = scene()->items();
 
-					for (int i = 0; i < items.size(); ++i)
-					{
+					for (int i = 0; i < items.size(); ++i) {
 						if (items[i] != this)
 							items[i]->setSelected(false);
 					}
@@ -423,7 +402,7 @@ void VipPlotVTKObject::geometryChanged()
 	this->prepareGeometryChange();
 }
 
-void VipPlotVTKObject::receiveVisibilityChanged(VipPlotItem* )
+void VipPlotVTKObject::receiveVisibilityChanged(VipPlotItem*)
 {
 	if (d_data->actor)
 		d_data->actor->SetVisibility(this->isVisible());
@@ -434,7 +413,7 @@ void VipPlotVTKObject::receiveSelectionChanged(VipPlotItem*)
 	applyPropertiesInternal();
 }
 
-void VipPlotVTKObject::setSelectedColor(const QColor & c)
+void VipPlotVTKObject::setSelectedColor(const QColor& c)
 {
 	// The field this assigns, as the three twin setters do. Testing the normal colour
 	// made this a no-op whenever the two happened to match, and made it reapply and
@@ -447,7 +426,7 @@ void VipPlotVTKObject::setSelectedColor(const QColor & c)
 	}
 }
 
-const QColor & VipPlotVTKObject::selectedColor() const
+const QColor& VipPlotVTKObject::selectedColor() const
 {
 	return d_data->selectedColor;
 }
@@ -461,9 +440,9 @@ QPen VipPlotVTKObject::pen() const
 	return QPen(d_data->selectedColor);
 }
 
-void VipPlotVTKObject::setBrush(const QBrush& b) 
+void VipPlotVTKObject::setBrush(const QBrush& b)
 {
-	setSelectedColor( b.color());
+	setSelectedColor(b.color());
 }
 QBrush VipPlotVTKObject::brush() const
 {
@@ -483,14 +462,13 @@ const QColor& VipPlotVTKObject::color() const
 	return d_data->color;
 }
 
-
 void VipPlotVTKObject::setHighlightColor(const QColor& c)
 {
-	vipFromQColor(c,d_data->highlightColor);
+	vipFromQColor(c, d_data->highlightColor);
 	applyPropertiesInternal();
 	emitItemChanged();
 }
-QColor VipPlotVTKObject::highlightColor() const 
+QColor VipPlotVTKObject::highlightColor() const
 {
 	if (hasHighlightColor())
 		return toQColor(d_data->highlightColor);
@@ -537,7 +515,7 @@ bool VipPlotVTKObject::edgeVisible() const
 {
 	return d_data->edgeVisible;
 }
-int VipPlotVTKObject::layer() const 
+int VipPlotVTKObject::layer() const
 {
 	return d_data->layer;
 }
@@ -551,9 +529,9 @@ void VipPlotVTKObject::setEdgeVisible(bool visible)
 	}
 }
 
-void VipPlotVTKObject::synchronizeSelectionWith(VipPlotItem* item) 
+void VipPlotVTKObject::synchronizeSelectionWith(VipPlotItem* item)
 {
-	if (item != d_data->syncSelect){
+	if (item != d_data->syncSelect) {
 		if (d_data->syncSelect)
 			disconnect(d_data->syncSelect, SIGNAL(selectionChanged(VipPlotItem*)), this, SLOT(syncSelectionChanged(VipPlotItem*)));
 		d_data->syncSelect = item;
@@ -561,7 +539,7 @@ void VipPlotVTKObject::synchronizeSelectionWith(VipPlotItem* item)
 			connect(item, SIGNAL(selectionChanged(VipPlotItem*)), this, SLOT(syncSelectionChanged(VipPlotItem*)));
 	}
 }
-VipPlotItem* VipPlotVTKObject::selectionSynchronizedWith() const 
+VipPlotItem* VipPlotVTKObject::selectionSynchronizedWith() const
 {
 	return d_data->syncSelect;
 }
@@ -572,13 +550,11 @@ void VipPlotVTKObject::syncSelectionChanged(VipPlotItem*)
 		setSelected(it->isSelected());
 }
 
-
-
 void VipPlotVTKObject::setLayer(int layer)
 {
 	if (layer < 0)
 		layer = 0;
-	
+
 	if (layer != d_data->layer) {
 		VipVTKGraphicsView* view = qobject_cast<VipVTKGraphicsView*>(this->view());
 		// Clamped unconditionally, and only when there is a layer to clamp to: an empty
@@ -586,7 +562,7 @@ void VipPlotVTKObject::setLayer(int layer)
 		if (view && view->renderers().size() && layer >= view->renderers().size())
 			layer = view->renderers().size() - 1;
 		if (d_data->actor) {
-			if (view ) {
+			if (view) {
 				if (vtkRenderer* ren = vipRendererForLayer(view, d_data->layer))
 					ren->RemoveActor(d_data->actor);
 				if (vtkRenderer* ren = vipRendererForLayer(view, layer))
@@ -609,7 +585,6 @@ void VipPlotVTKObject::applyPropertiesInternal()
 	else if (isSelected())
 		c = d_data->selectedColor;
 
-	
 	if (d_data->actor) {
 		double color[3];
 		vipFromQColor(c, color);
@@ -624,7 +599,7 @@ void VipPlotVTKObject::applyPropertiesInternal()
 	}
 }
 
-void VipPlotVTKObject::buildMapperAndActor(const VipVTKObject & obj, bool in_set_data)
+void VipPlotVTKObject::buildMapperAndActor(const VipVTKObject& obj, bool in_set_data)
 {
 	bool had_actor = d_data->actor.GetPointer();
 
@@ -671,7 +646,7 @@ void VipPlotVTKObject::buildMapperAndActor(const VipVTKObject & obj, bool in_set
 			d_data->mapper.TakeReference(m);
 		}
 		else if (data->IsA("vtkCompositeDataSet")) {
-			vtkCompositePolyDataMapper* m = vtkCompositePolyDataMapper ::New();
+			vtkCompositePolyDataMapper* m = vtkCompositePolyDataMapper::New();
 			m->SetInputDataObject(static_cast<vtkCompositeDataSet*>(data));
 			d_data->mapper.TakeReference(m);
 		}
@@ -689,9 +664,8 @@ void VipPlotVTKObject::buildMapperAndActor(const VipVTKObject & obj, bool in_set
 				if (vtkObject* c = d_data->actor->GetConsumer(i)) {
 					if (c->IsA("vtkRenderer"))
 						static_cast<vtkRenderer*>(c)->RemoveActor(d_data->actor);
-				} 
+				}
 		}
-		
 
 		d_data->actor = vtkSmartPointer<vtkActor>::New();
 		d_data->actor->SetMapper(d_data->mapper);
@@ -722,43 +696,38 @@ void VipPlotVTKObject::buildMapperAndActor(const VipVTKObject & obj, bool in_set
 
 			d_data->actor->GetProperty()->SetLighting(view->lighting());
 
-			//if (!_vip_hidden)
-				view->emitDataChanged();
+			// if (!_vip_hidden)
+			view->emitDataChanged();
 			if (reset_camera && !_vip_hidden)
 				view->resetCamera();
 
-			//TODO
-			//view->refresh();
-			//view->propagateSourceProperties();
+			// TODO
+			// view->refresh();
+			// view->propagateSourceProperties();
 		}
 	}
 }
 
-void VipPlotVTKObject::setData(const QVariant & d)
+void VipPlotVTKObject::setData(const QVariant& d)
 {
 	VipVTKObject newdata = d.value<VipVTKObject>();
 	VipVTKObject current = data().value<VipVTKObject>();
-	if (newdata != current)
-	{
+	if (newdata != current) {
 		if (title().isEmpty() && newdata)
 			setTitle(VipText(QFileInfo(newdata.dataName()).fileName()));
 	}
 
-	//actually set the data
+	// actually set the data
 	VipPlotItemDataType<VipVTKObject>::setData(d);
 
-	buildMapperAndActor(newdata,true);
+	buildMapperAndActor(newdata, true);
 
-	if (newdata)
-	{
+	if (newdata) {
 		this->setProperty("Global informations", newdata.description(-1, -1));
 	}
 }
 
-
-
-
-VipVTKObjectList fromPlotVipVTKObject(const PlotVipVTKObjectList& lst) 
+VipVTKObjectList fromPlotVipVTKObject(const PlotVipVTKObjectList& lst)
 {
 	VipVTKObjectList res;
 	res.reserve(lst.size());
@@ -767,36 +736,29 @@ VipVTKObjectList fromPlotVipVTKObject(const PlotVipVTKObjectList& lst)
 	return res;
 }
 
-
-
-
-
-VipDisplayVTKObject::VipDisplayVTKObject(QObject * parent)
-	:VipDisplayPlotItem(parent), m_modified(0),m_object(nullptr)
+VipDisplayVTKObject::VipDisplayVTKObject(QObject* parent)
+  : VipDisplayPlotItem(parent)
+  , m_modified(0)
+  , m_object(nullptr)
 {
 	setItem(new VipPlotVTKObject());
 }
 
-void VipDisplayVTKObject::formatItem(VipPlotItem * item, const VipAnyData & any)
+void VipDisplayVTKObject::formatItem(VipPlotItem* item, const VipAnyData& any)
 {
 	VipDisplayPlotItem::formatItem(item, any);
 	if (VipVTKObject current = any.value<VipVTKObject>())
 		item->setTitle(QFileInfo(current.dataName()).fileName());
 }
 
-void VipDisplayVTKObject::displayData(const VipAnyDataList & lst)
+void VipDisplayVTKObject::displayData(const VipAnyDataList& lst)
 {
-	if (VipPlotVTKObject* it = item())
-	{
-		if (lst.size())
-		{
+	if (VipPlotVTKObject* it = item()) {
+		if (lst.size()) {
 			VipAnyData data = lst.back();
-			if (VipVTKObject ptr = data.value<VipVTKObject>())
-			{
-				if (ptr.data())
-				{
-					if (ptr.data() != m_object || (qint64)ptr.data()->GetMTime() > m_modified)
-					{
+			if (VipVTKObject ptr = data.value<VipVTKObject>()) {
+				if (ptr.data()) {
+					if (ptr.data() != m_object || (qint64)ptr.data()->GetMTime() > m_modified) {
 						m_object = ptr.data();
 						m_modified = ptr.data()->GetMTime();
 						it->setData(data.data());
@@ -804,44 +766,36 @@ void VipDisplayVTKObject::displayData(const VipAnyDataList & lst)
 					}
 				}
 			}
-		}		
+		}
 	}
 }
-
-
-
-
-
-
-
-
-
-
-
 
 class VipPlotFieldOfView::PrivateData
 {
 public:
-	PrivateData() : color(Qt::transparent) {}
+	PrivateData()
+	  : color(Qt::transparent)
+	{
+	}
 	QColor color;
-	//QPointer<FOVItem> item;
+	// QPointer<FOVItem> item;
 	QPointer<VipDisplayFieldOfView> display;
 	QPixmap pixmap;
 };
 
-VipPlotFieldOfView::VipPlotFieldOfView(const VipText & title)
-	:VipPlotItemDataType(title)
+VipPlotFieldOfView::VipPlotFieldOfView(const VipText& title)
+  : VipPlotItemDataType(title)
 {
 	VIP_CREATE_PRIVATE_DATA();
 	this->setRenderHints(QPainter::Antialiasing);
 	this->setItemAttribute(VipPlotItem::HasToolTip, true);
-	this->setItemAttribute(VipPlotItem::HasLegendIcon,false);
-	this->setRenderHints(QPainter::Antialiasing );
+	this->setItemAttribute(VipPlotItem::HasLegendIcon, false);
+	this->setRenderHints(QPainter::Antialiasing);
 }
 
 VipPlotFieldOfView::~VipPlotFieldOfView()
 {
-	//TODO
+	// TODO
 	/* if (d_data->item)
 	{
 		if (VTK3DPlayer* w = VTK3DPlayer::fromChild(this->view()))
@@ -849,36 +803,32 @@ VipPlotFieldOfView::~VipPlotFieldOfView()
 			w->fov()->removeFieldOfView(d_data->item);
 		}
 	}*/
-
-	bool stop = true;
 }
 
-VipInterval VipPlotFieldOfView::plotInterval(const VipInterval &) const
+VipInterval VipPlotFieldOfView::plotInterval(const VipInterval&) const
 {
 	return VipInterval();
 }
 
-void VipPlotFieldOfView::drawSelected(QPainter * p, const VipCoordinateSystemPtr &m) const
+void VipPlotFieldOfView::drawSelected(QPainter* p, const VipCoordinateSystemPtr& m) const
 {
 	return draw(p, m);
 }
 
-void VipPlotFieldOfView::draw(QPainter * p, const VipCoordinateSystemPtr & ) const
+void VipPlotFieldOfView::draw(QPainter* p, const VipCoordinateSystemPtr&) const
 {
 	p->resetTransform();
-	
-	//draw
+
+	// draw
 
 	VipFieldOfView fov = rawData();
-	if (VipVTKGraphicsView * view = qobject_cast<VipVTKGraphicsView*>(this->view()))
-	{
-		//if (d_data->item && d_data->item->isSelected())
-		//TODO
-		if (isSelected() || property("_force_select").toBool())
-		{
+	if (VipVTKGraphicsView* view = qobject_cast<VipVTKGraphicsView*>(this->view())) {
+		// if (d_data->item && d_data->item->isSelected())
+		// TODO
+		if (isSelected() || property("_force_select").toBool()) {
 			QPoint pos = view->transformToView(fov.pupil);
 
-			//create the path
+			// create the path
 			int height = 20;
 			int width = 10;
 
@@ -888,19 +838,19 @@ void VipPlotFieldOfView::draw(QPainter * p, const VipCoordinateSystemPtr & ) con
 			QRectF rect(top.x() - width / 2., top.y(), width, width);
 
 			QPainterPath path;
-			path.moveTo(rect.left(),rect.center().y());
-			path.arcTo(rect,180, -180);
-			path.quadTo(pos,pos);
+			path.moveTo(rect.left(), rect.center().y());
+			path.arcTo(rect, 180, -180);
+			path.quadTo(pos, pos);
 			path.quadTo(QPointF(rect.left(), rect.center().y()), QPointF(rect.left(), rect.center().y()));
 
-			//remove circle inside
+			// remove circle inside
 			QRectF circle(0, 0, width / 2., width / 2.);
 			circle.moveCenter(QPointF(top.x(), top.y() + height / 3.0));
 			QPainterPath cpath;
 			cpath.addEllipse(circle);
 			path = path.subtracted(cpath);
 
-			//create the brush
+			// create the brush
 			QGradientStops stops;
 			stops.append(QGradientStop(0, d_data->color));
 			stops.append(QGradientStop(0.5, d_data->color.lighter()));
@@ -908,11 +858,11 @@ void VipPlotFieldOfView::draw(QPainter * p, const VipCoordinateSystemPtr & ) con
 			QLinearGradient grad(QPointF(rect.left(), rect.top()), QPointF(rect.right(), rect.top()));
 			grad.setStops(stops);
 
-			//draw in a pixmap
-			d_data->pixmap = QPixmap(width+2, height+2);
+			// draw in a pixmap
+			d_data->pixmap = QPixmap(width + 2, height + 2);
 			d_data->pixmap.fill(Qt::transparent);
 			QPainter painter(&d_data->pixmap);
-			painter.setRenderHints(QPainter::Antialiasing|QPainter::TextAntialiasing);
+			painter.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
 
 			painter.setPen(d_data->color);
 			painter.setBrush(QBrush(grad));
@@ -921,9 +871,9 @@ void VipPlotFieldOfView::draw(QPainter * p, const VipCoordinateSystemPtr & ) con
 
 			p->drawPixmap(rect.left() - 1, rect.top() - 1, d_data->pixmap);
 
-			//draw the camera name just above
+			// draw the camera name just above
 			VipText text = title();
-			
+
 			text.setTextPen(d_data->color);
 			QRectF text_rect = text.textRect();
 			text_rect.moveCenter(QPointF(top.x(), top.y() - text_rect.height()));
@@ -942,12 +892,12 @@ void VipPlotFieldOfView::mouseReleaseEvent(QGraphicsSceneMouseEvent * event);
 void VipPlotFieldOfView::mouseMoveEvent(QGraphicsSceneMouseEvent * event);
 */
 
-void VipPlotFieldOfView::setSelectedColor(const QColor & c)
+void VipPlotFieldOfView::setSelectedColor(const QColor& c)
 {
 	if (c != d_data->color) {
 
 		d_data->color = c;
-		//TODO
+		// TODO
 		/* if (d_data->item) {
 			double color[3];
 			color[0] = d_data->color.redF();
@@ -960,17 +910,17 @@ void VipPlotFieldOfView::setSelectedColor(const QColor & c)
 	}
 }
 
-const QColor & VipPlotFieldOfView::selectedColor() const
+const QColor& VipPlotFieldOfView::selectedColor() const
 {
 	return d_data->color;
 }
 
-void VipPlotFieldOfView::setData(const QVariant & d)
+void VipPlotFieldOfView::setData(const QVariant& d)
 {
-	//actually set the data
+	// actually set the data
 	VipPlotItemDataType<VipFieldOfView>::setData(d);
 
-	//set the title
+	// set the title
 	const VipFieldOfView fov = d.value<VipFieldOfView>();
 	if (fov.isNull())
 		return;
@@ -978,7 +928,7 @@ void VipPlotFieldOfView::setData(const QVariant & d)
 	if (title().text() != fov.name)
 		setTitle(VipText(fov.name));
 
-	//TODO
+	// TODO
 	/* if (d_data->item) {
 
 		if (d_data->color == Qt::transparent) {
@@ -995,19 +945,19 @@ void VipPlotFieldOfView::setData(const QVariant & d)
 	}*/
 }
 
-void VipPlotFieldOfView::setAxes(const QList<VipAbstractScale*> & axes, VipCoordinateSystem::Type type)
+void VipPlotFieldOfView::setAxes(const QList<VipAbstractScale*>& axes, VipCoordinateSystem::Type type)
 {
 	VipVTKGraphicsView* old = qobject_cast<VipVTKGraphicsView*>(this->view());
 	VipVTKGraphicsView* _new = qobject_cast<VipVTKGraphicsView*>(axes.first()->view()); // VTK3DPlayer::fromChild(axes.first()->view());
 	if (old != _new) {
 
-		//TODO
+		// TODO
 		/* if (d_data->item) {
 			d_data->item->setPlotFov(nullptr);
 			old->fov()->removeFieldOfView(d_data->item);
 		}*/
 		if (_new) {
-			//TODO
+			// TODO
 			/* d_data->item = _new->fov()->addFieldOfView(this);
 
 			if (d_data->color == Qt::transparent) {
@@ -1026,7 +976,6 @@ void VipPlotFieldOfView::setAxes(const QList<VipAbstractScale*> & axes, VipCoord
 	VipPlotItemDataType::setAxes(axes, type);
 }
 
-
 class VipDisplayFieldOfView::PrivateData
 {
 public:
@@ -1034,20 +983,18 @@ public:
 	VipAnyData previous;
 };
 
-VipDisplayFieldOfView::VipDisplayFieldOfView(QObject * parent)
-	:VipDisplayPlotItem(parent)
+VipDisplayFieldOfView::VipDisplayFieldOfView(QObject* parent)
+  : VipDisplayPlotItem(parent)
 {
 	VIP_CREATE_PRIVATE_DATA();
 	setItem(new VipPlotFieldOfView());
 }
 
-VipDisplayFieldOfView::~VipDisplayFieldOfView()
-{
-}
+VipDisplayFieldOfView::~VipDisplayFieldOfView() {}
 
-void VipDisplayFieldOfView::setFOVItem(FOVItem * item)
+void VipDisplayFieldOfView::setFOVItem(FOVItem* item)
 {
-	//TODO
+	// TODO
 	/* d_data->item = item;
 	if (item)
 	{
@@ -1056,43 +1003,32 @@ void VipDisplayFieldOfView::setFOVItem(FOVItem * item)
 	}*/
 }
 
-FOVItem * VipDisplayFieldOfView::getFOVItem() const
+FOVItem* VipDisplayFieldOfView::getFOVItem() const
 {
 	return nullptr;
-	//return d_data->item;
+	// return d_data->item;
 }
 
-void VipDisplayFieldOfView::displayData(const VipAnyDataList & lst)
+void VipDisplayFieldOfView::displayData(const VipAnyDataList& lst)
 {
 	if (!this->item())
 		return;
 
-	if (lst.size())
-	{
+	if (lst.size()) {
 		VipAnyData data = lst.back();
 
 		VipFieldOfView cur = data.value<VipFieldOfView>();
 		VipFieldOfView prev = d_data->previous.value<VipFieldOfView>();
 		bool same_fov = (cur == prev);
 
-		if(!same_fov)
+		if (!same_fov)
 			this->item()->setData(data.data());
 
-		if (FOVItem * item = getFOVItem())
-		{
+		if (/*FOVItem* item = */ getFOVItem()) {
 			d_data->previous = data;
 		}
 	}
 }
-
-
-
-
-
-
-
-
-
 
 VipArchive& operator<<(VipArchive& arch, const VipPlotVTKObject* pl)
 {
@@ -1130,18 +1066,14 @@ VipArchive& operator>>(VipArchive& arch, VipPlotVTKObject* pl)
 	return arch;
 }
 
-
-
-
-
-VipArchive & operator<<(VipArchive & arch, const VipPlotFieldOfView * pl)
+VipArchive& operator<<(VipArchive& arch, const VipPlotFieldOfView* pl)
 {
 	arch.content("selectedColor", pl->selectedColor());
 	arch.content("opacity", pl->opacity());
-	
+
 	return arch;
 }
- 
+
 VipArchive& operator>>(VipArchive& arch, VipPlotFieldOfView* pl)
 {
 	QColor selectedColor = arch.read("selectedColor").value<QColor>();
@@ -1154,10 +1086,6 @@ VipArchive& operator>>(VipArchive& arch, VipPlotFieldOfView* pl)
 
 	return arch;
 }
-
-
-
-
 
 static int registerObjects()
 {

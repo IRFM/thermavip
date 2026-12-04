@@ -158,7 +158,7 @@ struct ExtractContour
 		ContourLevels res;
 
 		int height = img.shape(0);
-		unsigned* ptr = labels.ptr();
+		// unsigned* ptr = labels.ptr();
 		unsigned last_visited = 0;
 		for (int y = bounding.top(); y < bounding.bottom(); ++y) {
 			for (int x = bounding.left(); x < bounding.right(); ++x) {
@@ -294,7 +294,7 @@ void OffscreenExtractContour::Reset()
 {
 	QMutexLocker lock(&d_data->mutex);
 
-	const VipPlotVTKObject * highlight = HighlightedData();
+	const VipPlotVTKObject* highlight = HighlightedData();
 	SetHighlightedData(nullptr);
 
 	d_data->highlightedRender = vtkSmartPointer<vtkRenderer>::New();
@@ -333,10 +333,7 @@ void OffscreenExtractContour::Reset()
 	d_data->highlightedCellData->SetNumberOfComponents(3);
 	VIP_VTK_OBSERVER(d_data->highlightedCellData);
 
-
-
-
-	vtkRenderWindow  *w = d_data->realRenderWin;
+	vtkRenderWindow* w = d_data->realRenderWin;
 	vtkRendererCollection* col = w->GetRenderers();
 	vtkRendererCollection* this_col = d_data->renderWin->GetRenderers();
 	this_col->RemoveAllItems();
@@ -363,10 +360,9 @@ void OffscreenExtractContour::Reset()
 
 	d_data->renderWin->SetNumberOfLayers(d_data->renderers.size());
 
-
 	for (auto it = d_data->data.begin(); it != d_data->data.end(); ++it) {
 		const VipPlotVTKObject* data = it->first;
-		VipPlotVTKObject* dst= &it->second;
+		VipPlotVTKObject* dst = &it->second;
 
 		VipVTKObjectLocker locker = vipLockVTKObjects(data->rawData());
 		VipVTKObject ptr(data->rawData().data());
@@ -869,7 +865,7 @@ qint64 OffscreenExtractContour::currentTime()
 	return d_data->filter->GetMTime();
 }
 
-static int vipVTKOpenGLCheckErrors()
+/*static int vipVTKOpenGLCheckErrors()
 {
 	const int maxErrors = 16;
 	unsigned int errCode[maxErrors] = { 0 };
@@ -878,7 +874,7 @@ static int vipVTKOpenGLCheckErrors()
 	int numErrors = vtkGetOpenGLErrors(maxErrors, errCode, errDesc);
 
 	return (numErrors);
-}
+}*/
 
 void OffscreenExtractContour::Execute()
 {
@@ -943,8 +939,8 @@ void OffscreenExtractContour::Execute()
 		if (!need_update)
 			return;
 	}
-	else
-		bool stop = true; // TEST
+	// else
+	//	bool stop = true; // TEST
 
 	// qint64 cam_time = d_data->renderers[0]->GetActiveCamera()->GetMTime();
 	// start algorithm
@@ -1093,8 +1089,8 @@ void OffscreenExtractContour::Execute()
 				d_data->mTime = currentTime();
 
 				// TEST
-				if (vipVTKOpenGLCheckErrors())
-					bool stop = true;
+				// if (vipVTKOpenGLCheckErrors())
+				//	bool stop = true;
 
 				if (d_data->highlightedFilter->GetOutput()) {
 
@@ -1125,11 +1121,11 @@ void OffscreenExtractContour::Execute()
 					// d_data->highlightedCells.toQImage().save("C:/Users/VM213788/Desktop/cells.png");
 					int width = d_data->highlightedCells.width(), height = d_data->highlightedCells.height();
 					if (width * height > 0) {
-						
+
 						// convert back colors to cell id+1 and flip vertically
 						QRgb* ptr = (QRgb*)(d_data->highlightedCells.image()->GetScalarPointer());
 
-						//Detect corrution of the cell extractor
+						// Detect corrution of the cell extractor
 						QRgb* imp = (QRgb*)(d_data->image.image()->GetScalarPointer());
 						auto it = d_data->data.find(d_data->highlightedData);
 						unsigned idx = std::distance(d_data->data.begin(), it);
@@ -1141,18 +1137,16 @@ void OffscreenExtractContour::Execute()
 								pix_count++;
 							diff_count += (bool)(value == idx + 1) != (bool)ptr[i];
 						}
-						if (pix_count && (double)diff_count / pix_count > 0.3)
-						{
+						if (pix_count && (double)diff_count / pix_count > 0.3) {
 							// Corrupted!
 							qint64 time = QDateTime::currentMSecsSinceEpoch();
-							if (time - d_data->lastReset > 1000 ) {
+							if (time - d_data->lastReset > 1000) {
 								d_data->lastReset = time;
 								Reset();
 								vip_debug("Force update!\n");
 								return ForceUpdate();
 							}
 						}
-
 
 						for (int y = 0; y < height / 2; ++y) {
 							for (int x = 0; x < width; ++x) {
@@ -1161,7 +1155,6 @@ void OffscreenExtractContour::Execute()
 								ptr[(height - y - 1) * width + x] = toValue(tmp);
 							}
 						}
-
 					}
 				}
 

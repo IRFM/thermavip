@@ -31,6 +31,7 @@
 
 #include "VipVTKObject.h"
 #include "VipVTKImage.h"
+#include "VipHash.h"
 
 #include <vtkAbstractArray.h>
 #include <vtkCellArray.h>
@@ -666,6 +667,11 @@ bool VipVTKObject::isA(const char* class_name) const
 	if (d_data->data)
 		return d_data->data->IsA(class_name);
 	return false;
+}
+
+size_t VipVTKObject::hash() const
+{
+	return vipHashValue(d_data.data());
 }
 
 vtkSmartPointer<vtkAbstractArray> VipVTKObject::makeArray(const QString& name, const vtkVariantList& values, int size, vtkAbstractArray* ar)
@@ -1957,7 +1963,7 @@ bool VipVTKObject::saveToBuffer(QByteArray& str, const QString& f) const
 	if (!obj)
 		return false;
 
-	qint64 start = QDateTime::currentMSecsSinceEpoch();
+	// qint64 start = QDateTime::currentMSecsSinceEpoch();
 
 	QString format = f;
 	if (f.isEmpty()) {
@@ -2052,7 +2058,7 @@ bool VipVTKObject::saveToBuffer(QByteArray& str, const QString& f) const
 		set->GetCellData()->SetScalars(cell_scalars);
 	}
 
-	qint64 el = QDateTime::currentMSecsSinceEpoch() - start;
+	// qint64 el = QDateTime::currentMSecsSinceEpoch() - start;
 	return res;
 }
 

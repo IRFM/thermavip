@@ -41,8 +41,6 @@
 
 #include <QTemporaryFile>
 
-
-
 VipArchive& operator<<(VipArchive& arch, const VipVTKObject& obj)
 {
 	VipVTKObjectLocker lock = vipLockVTKObjects(obj);
@@ -122,7 +120,7 @@ VipArchive& operator>>(VipArchive& arch, VipVTKObject& obj)
 
 	obj = res;
 	if (obj)
-		VipVTKObject::SetObjectName( obj.data() ,name.toLatin1().data());
+		VipVTKObject::SetObjectName(obj.data(), name.toLatin1().data());
 
 	arch.resetError();
 	return arch;
@@ -227,14 +225,12 @@ VipArchive& operator>>(VipArchive& arch, VipFieldOfViewList& fov)
 	return arch;
 }
 
-
-
 VipVTKFileReader::~VipVTKFileReader()
 {
 	close();
 }
 
-//#include <vtkExtractTimeSteps.h>
+// #include <vtkExtractTimeSteps.h>
 
 bool VipVTKFileReader::open(VipIODevice::OpenModes mode)
 {
@@ -255,7 +251,7 @@ bool VipVTKFileReader::open(VipIODevice::OpenModes mode)
 			d_data.setName(QFileInfo(info.canonicalFilePath()).fileName());
 			d_data.mergeAttributes(data.buildAllAttributes());
 
-			//TEST
+			// TEST
 			/* vtkExtractTimeSteps* steps = vtkExtractTimeSteps::New();
 			steps->SetInputData(data.data());
 			steps->Update();
@@ -273,7 +269,7 @@ bool VipVTKFileReader::open(VipIODevice::OpenModes mode)
 		if (QIODevice* dev = createDevice(removePrefix(path()), QIODevice::ReadOnly)) {
 			QByteArray ar = dev->readAll();
 			data = VipVTKObject::loadFromBuffer(ar, QFileInfo(removePrefix(path())).suffix());
-			if (data ) {
+			if (data) {
 				QFileInfo info(removePrefix(path()));
 				if (info.exists())
 					data.setDataName(info.canonicalFilePath());
@@ -312,14 +308,11 @@ bool VipVTKFileReader::open(VipIODevice::OpenModes mode)
 	return true;
 }
 
-
-
 struct TimedModel
 {
 	QStringList filenames;
 	QStringList groups;
 	QList<int> parts;
-	
 };
 class VipPVDFileReader::PrivateData
 {
@@ -335,8 +328,8 @@ VipPVDFileReader::VipPVDFileReader(QObject* parent)
 	topLevelOutputAt(0)->toMultiOutput()->resize(1);
 	outputAt(0)->setData(VipVTKObject());
 }
-	
-VipPVDFileReader::~VipPVDFileReader(){}
+
+VipPVDFileReader::~VipPVDFileReader() {}
 
 bool VipPVDFileReader::open(VipIODevice::OpenModes mode)
 {
@@ -351,7 +344,7 @@ bool VipPVDFileReader::open(VipIODevice::OpenModes mode)
 	QFile fin(filename);
 	if (!fin.open(QFile::ReadOnly))
 		return false;
-	
+
 	QString error;
 	int errorLine, errorCol;
 
@@ -368,14 +361,14 @@ bool VipPVDFileReader::open(VipIODevice::OpenModes mode)
 	}
 #else
 
-	if (!doc.setContent(&file, &error, &errorLine, &errorCol)) {
+	if (!doc.setContent(&fin, &error, &errorLine, &errorCol)) {
 		setError(QString::asprintf("error at line %d, col %d:\n%s\n", errorLine, errorCol, error.toLatin1().data()));
 		vip_debug("error at line %d, col %d:\n%s\n", errorLine, errorCol, error.toLatin1().data());
 		fin.close();
 		return false;
 	}
 #endif
-	
+
 	fin.close();
 	if (doc.isNull()) {
 		return false;
@@ -398,8 +391,8 @@ bool VipPVDFileReader::open(VipIODevice::OpenModes mode)
 	const auto dataset = collection.childNodes();
 	QMap<int, TimedModel> models;
 	int max_models_per_time = 0;
-	
-	for (int i=0; i < dataset.count(); ++i) {
+
+	for (int i = 0; i < dataset.count(); ++i) {
 		const auto node = dataset.at(i).toElement();
 
 		if (node.nodeName() != "DataSet")
@@ -433,18 +426,17 @@ bool VipPVDFileReader::open(VipIODevice::OpenModes mode)
 	VipTimestamps times(models.size());
 	d_data->models.resize(models.size());
 	int idx = 0;
-	for (auto it =	models.begin(); it != models.end(); ++it, ++idx) {
+	for (auto it = models.begin(); it != models.end(); ++it, ++idx) {
 		times[idx] = it.key();
 		d_data->models[idx] = it.value();
 	}
-	
+
 	topLevelOutputAt(0)->toMultiOutput()->resize(max_models_per_time);
 	setTimestamps(times);
 	setOpenMode(mode);
 	readData(times.first());
 	return true;
 }
-
 
 bool VipPVDFileReader::readData(qint64 time)
 {
@@ -477,8 +469,6 @@ bool VipPVDFileReader::readData(qint64 time)
 	return true;
 }
 
-
-
 #include <qfile.h>
 #include <vtkDelaunay2D.h>
 #include <vtkUnstructuredGrid.h>
@@ -488,7 +478,6 @@ bool VipXYZValueFileReader::open(VipIODevice::OpenModes mode)
 	setOpenMode(NotOpen);
 	if (mode != VipIODevice::ReadOnly)
 		return false;
-
 
 	if (QIODevice* device = this->createDevice(removePrefix(path()), QIODevice::ReadOnly | QIODevice::Text)) {
 		QString data_name = removePrefix(path());
@@ -504,7 +493,7 @@ bool VipXYZValueFileReader::open(VipIODevice::OpenModes mode)
 			QTextStream str(content);
 			QString line = str.readLine();
 			if (line.contains("sep=")) {
-				//read next line
+				// read next line
 				line = str.readLine();
 				if (line.startsWith("X")) {
 					line.replace("\t", " ");
@@ -535,7 +524,6 @@ bool VipXYZValueFileReader::open(VipIODevice::OpenModes mode)
 			}
 		}
 
-
 		// read the device as a VipNDArray
 		content.replace(',', '.');
 		QTextStream stream(content);
@@ -544,13 +532,12 @@ bool VipXYZValueFileReader::open(VipIODevice::OpenModes mode)
 		for (int i = 0; i < skip_line; ++i)
 			stream.readLine();
 
-
 		if (attributes.isEmpty()) {
 
 			qint64 pos = stream.pos();
 			QString line = stream.readLine();
-			
-			//fill attribute names, find column count
+
+			// fill attribute names, find column count
 
 			QString val;
 			int columns = 0;
@@ -567,14 +554,13 @@ bool VipXYZValueFileReader::open(VipIODevice::OpenModes mode)
 				return false;
 			}
 			attributes << "X"
-					<< "Y"
-					<< "Z";
+				   << "Y"
+				   << "Z";
 			for (int i = 3; i < columns; ++i)
 				attributes << "Value" + QString::number(i - 3);
 
 			stream.seek(pos);
 		}
-
 
 		VipNDArrayType<double> ar;
 		stream >> ar;
@@ -592,13 +578,12 @@ bool VipXYZValueFileReader::open(VipIODevice::OpenModes mode)
 			pts->SetPoint(i, point);
 		}
 
-
 		QVector<vtkSmartPointer<vtkDoubleArray>> attrs;
 		// Create attributes
 		QString prefix;
 		int count = 0;
 		for (int i = 3; i < attributes.size(); ++i) {
-		
+
 			QString name = attributes[i];
 			if (!name.contains("_")) {
 				if (!prefix.isEmpty()) {
@@ -618,7 +603,7 @@ bool VipXYZValueFileReader::open(VipIODevice::OpenModes mode)
 				int index = name.lastIndexOf("_");
 				QString after = name.mid(index + 1);
 				bool ok;
-				int val = after.toInt(&ok);
+				after.toInt(&ok);
 				if (!ok) {
 					if (!prefix.isEmpty()) {
 						attrs.push_back(vtkSmartPointer<vtkDoubleArray>::New());
@@ -632,7 +617,6 @@ bool VipXYZValueFileReader::open(VipIODevice::OpenModes mode)
 					attrs.back()->SetName(name.toLatin1().data());
 					attrs.back()->SetNumberOfComponents(1);
 					attrs.back()->SetNumberOfTuples(ar.shape(0));
-					
 				}
 				else {
 					if (prefix.isEmpty()) {
@@ -645,7 +629,6 @@ bool VipXYZValueFileReader::open(VipIODevice::OpenModes mode)
 							attrs.back()->SetNumberOfTuples(ar.shape(0));
 							count = 0;
 						}
-
 					}
 					else {
 						if (prefix == name.mid(0, index))
@@ -670,16 +653,15 @@ bool VipXYZValueFileReader::open(VipIODevice::OpenModes mode)
 		}
 
 		// fill attributes
-		
+
 		for (int pt = 0; pt < ar.shape(0); ++pt) {
 			int col = 0;
 			for (int i = 0; i < attrs.size(); ++i) {
 				for (int j = 0; j < attrs[i]->GetNumberOfComponents(); ++j, ++col) {
-					attrs[i]->SetComponent(pt,j,ar(vipVector(pt,3 + col)));
+					attrs[i]->SetComponent(pt, j, ar(vipVector(pt, 3 + col)));
 				}
 			}
 		}
-
 
 		VipVTKObject out;
 		if (true) {
@@ -687,7 +669,7 @@ bool VipXYZValueFileReader::open(VipIODevice::OpenModes mode)
 			data->SetPoints(pts);
 			for (int i = 0; i < attrs.size(); ++i)
 				data->GetPointData()->SetScalars(attrs[i]);
-			
+
 			// Create the topology of the point(a vertex)
 			vtkSmartPointer<vtkCellArray> vertices = vtkSmartPointer<vtkCellArray>::New();
 			for (int i = 0; i < pts->GetNumberOfPoints(); ++i) {
@@ -736,19 +718,16 @@ bool VipXYZValueFileReader::readData(qint64)
 	return false;
 }
 
-
 VipFOVSequence::VipFOVSequence(QObject* parent)
   : VipTimeRangeBasedGenerator(parent)
 {
 	this->outputAt(0)->setData(QVariant::fromValue(VipFieldOfView()));
 }
 
-
 void VipFOVSequence::add(const VipFieldOfView& l)
 {
 	VipFieldOfView fov = l;
 	fov.setViewUpZ();
-	qint64 time = fov.time;
 
 	if (m_fov_name.isEmpty())
 		m_fov_name = fov.name;
@@ -769,17 +748,17 @@ void VipFOVSequence::add(const VipFieldOfViewList& lst)
 	setFieldOfViews(fieldOfViews());
 }
 
-void VipFOVSequence::removeAt( int i)
+void VipFOVSequence::removeAt(int i)
 {
 	m_fovs.removeAt(i);
 }
 
-VipFieldOfView& VipFOVSequence::at( int i)
+VipFieldOfView& VipFOVSequence::at(int i)
 {
 	return m_fovs[i];
 }
 
-const VipFieldOfView &VipFOVSequence::at(int i) const
+const VipFieldOfView& VipFOVSequence::at(int i) const
 {
 	return m_fovs[i];
 }
@@ -795,7 +774,7 @@ void VipFOVSequence::clear()
 	setFieldOfViews(VipFieldOfViewList());
 }
 
-const VipFieldOfViewList &VipFOVSequence::fieldOfViews() const
+const VipFieldOfViewList& VipFOVSequence::fieldOfViews() const
 {
 	return m_fovs;
 }
@@ -808,7 +787,8 @@ void VipFOVSequence::setFieldOfViews(const VipFieldOfViewList& lst)
 
 	for (const VipFieldOfView& f : lst) {
 		if (m_fov_name.isEmpty())
-			if(!f.name.isEmpty()) names.insert(f.name);
+			if (!f.name.isEmpty())
+				names.insert(f.name);
 		m_fovs.push_back(f);
 		if (!m_fov_name.isEmpty())
 			m_fovs.back().name = m_fov_name;
@@ -847,7 +827,6 @@ QString VipFOVSequence::fovName() const
 	return m_fov_name;
 }
 
-
 bool VipFOVSequence::open(VipIODevice::OpenModes mode)
 {
 	if (mode == VipIODevice::ReadOnly) {
@@ -876,8 +855,8 @@ bool VipFOVSequence::open(VipIODevice::OpenModes mode)
 	}
 	return false;
 }
-	
-VipFieldOfView VipFOVSequence::fovAtTime( qint64 time) const
+
+VipFieldOfView VipFOVSequence::fovAtTime(qint64 time) const
 {
 	if (m_fovs.size() == 0)
 		return VipFieldOfView();
@@ -935,9 +914,7 @@ VipFieldOfView VipFOVSequence::fovAtTime( qint64 time) const
 
 	found.time = time;
 
-	
-
-	/* 
+	/*
 	found.computeAngles();
 	found.roll += m_roll;
 	found.yaw += m_yaw;
@@ -958,16 +935,14 @@ bool VipFOVSequence::readData(qint64 time)
 	if (m_fovs.size() == 0)
 		return false;
 
-	
-	VipFieldOfView found = fovAtTime( time);
+	VipFieldOfView found = fovAtTime(time);
 	VipAnyData any = create(QVariant::fromValue(found));
 	any.setAttributes(found.attributes);
 	any.setName(m_fov_name);
 	this->outputAt(0)->setData(any);
-	
+
 	return true;
 }
-
 
 #include "VipArchive.h"
 
@@ -983,7 +958,6 @@ VipArchive& operator>>(VipArchive& arch, VipFOVSequence* fov)
 	return arch;
 }
 
-
 static int register_Operators()
 {
 	vipRegisterArchiveStreamOperators<VipFieldOfView>();
@@ -995,10 +969,6 @@ static int register_Operators()
 }
 
 static int _register_Operators = vipStaticInit("vipAddInitializationFunction(register_Operators)", []() { vipAddInitializationFunction(register_Operators); });
-
-
-
-
 
 VipFieldOfViewList vipLoadFieldOfViewsFromString(const QString& str)
 {
@@ -1055,7 +1025,7 @@ void VipVTKFileWriter::close()
 {
 	if (!d_data.isEmpty()) {
 		if (VipVTKObject obj = d_data.value<VipVTKObject>()) {
-			obj.save( removePrefix(path()));
+			obj.save(removePrefix(path()));
 		}
 	}
 	VipIODevice::close();
@@ -1319,9 +1289,9 @@ void VipXYZAttributesWriter::apply()
 				if (p >= ar->GetNumberOfTuples())
 					index = 0;
 
-				const char* name = ar->GetClassName();
-				int cc = ar->GetNumberOfComponents();
-				int tt = ar->GetNumberOfTuples();
+				// const char* name = ar->GetClassName();
+				// int cc = ar->GetNumberOfComponents();
+				// int tt = ar->GetNumberOfTuples();
 
 				if (ar->IsNumeric()) {
 					vtkDataArray* d = static_cast<vtkDataArray*>(ar);

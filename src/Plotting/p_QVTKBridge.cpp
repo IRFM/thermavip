@@ -86,12 +86,10 @@
 #include <map>
 #include <vector>
 
-
 // function to get VTK keysyms from ascii characters
 static const char* ascii_to_key_sym(int);
 // function to get VTK keysyms from Qt keys
 static const char* qt_key_to_key_sym(Qt::Key);
-
 
 QVTKInteractorAdapter::QVTKInteractorAdapter(QObject* parentObject)
   : QObject(parentObject)
@@ -235,7 +233,7 @@ bool QVTKInteractorAdapter::ProcessEvent(QEvent* e, vtkRenderWindowInteractor* i
 	if (t == QEvent::Wheel) {
 		QWheelEvent* e2 = static_cast<QWheelEvent*>(e);
 
-		iren->SetEventInformationFlipY(e2->VIP_EVT_POSITION().x(), e2->VIP_EVT_POSITION().y(), (e2->modifiers() & Qt::ControlModifier) > 0 ? 1 : 0, (e2->modifiers() & Qt::ShiftModifier) > 0 ? 1 : 0);
+		iren->SetEventInformationFlipY(e2->position().x(), e2->position().y(), (e2->modifiers() & Qt::ControlModifier) > 0 ? 1 : 0, (e2->modifiers() & Qt::ShiftModifier) > 0 ? 1 : 0);
 
 		// invoke vtk event
 		// if delta is positive, it is a forward wheel event
@@ -742,7 +740,7 @@ void QVTKInteractor::Initialize()
 #endif
 	this->Initialized = 1;
 	this->Enable();
-} 
+}
 
 #if defined(VTK_USE_TDX) && defined(Q_WS_X11)
 // ----------------------------------------------------------------------------

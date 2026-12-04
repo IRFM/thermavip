@@ -33,23 +33,21 @@
 #include <vtkAxisActor.h>
 
 #include "VipDisplayVTKObject.h"
-//#include "OffscreenExtractShapeStatistics.h"
+// #include "OffscreenExtractShapeStatistics.h"
 #include "VipVTKGraphicsView.h"
 #include "VipVTKImage.h"
 #include "p_QVTKBridge.h"
-
 
 #include "VipLegendItem.h"
 #include "VipPlotGrid.h"
 #include "VipLegendItem.h"
 #include "VipSliderGrip.h"
 
-
 VipInfoWidget::VipInfoWidget(VipVTKGraphicsView* view)
   : QLabel(view)
   , view(view)
 {
-	//setStyleSheet("background:rgba(255,255,255,130);color:black;");
+	// setStyleSheet("background:rgba(255,255,255,130);color:black;");
 	setStyleSheet("background: transparent;");
 	setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::MinimumExpanding);
 	this->setMargin(5);
@@ -112,8 +110,8 @@ void VipInfoWidget::updateDisplayInfo(const QPoint& pt)
 	setText(str);
 	setVisible(!str.isEmpty());
 	last = pos;
-	
-	//resize(VipText(text()).textSize().toSize() + QSize(10, 10));
+
+	// resize(VipText(text()).textSize().toSize() + QSize(10, 10));
 }
 
 void VipInfoWidget::wheelEvent(QWheelEvent* event)
@@ -133,9 +131,6 @@ void VipInfoWidget::mouseReleaseEvent(QMouseEvent* event)
 {
 	view->mouseReleaseEvent(event);
 }
-
-
-
 
 #include <vtkAxesActor.h>
 #include <vtkCaptionActor2D.h>
@@ -161,9 +156,6 @@ static vtkSmartPointer<vtkAxesActor> MakeAxesActor(std::array<double, 3>& scale,
 	return axes;
 }
 
-
-
-
 static QBrush WidgetTextBrush(QWidget* w)
 {
 	if (w)
@@ -171,7 +163,6 @@ static QBrush WidgetTextBrush(QWidget* w)
 	else
 		return qApp->palette().text();
 }
-
 
 #include <vtkTriangleFilter.h>
 #include <vtkDecimatePro.h>
@@ -182,14 +173,14 @@ static QBrush WidgetTextBrush(QWidget* w)
 
 static vtkDataObject* toDecimatedPolyData(vtkDataObject* obj)
 {
-	vtkSmartPointer < vtkPolyData> poly ;
+	vtkSmartPointer<vtkPolyData> poly;
 	if (obj->IsA("vtkPolyData"))
-		poly = vtkSmartPointer<vtkPolyData> (static_cast<vtkPolyData*>(obj));
+		poly = vtkSmartPointer<vtkPolyData>(static_cast<vtkPolyData*>(obj));
 	else if (obj->IsA("vtkDataSet")) {
 		vtkGeometryFilter* f = vtkGeometryFilter::New();
 		f->SetInputData(obj);
 		f->Update();
-		poly = vtkSmartPointer<vtkPolyData> (f->GetOutput());
+		poly = vtkSmartPointer<vtkPolyData>(f->GetOutput());
 		f->Delete();
 		if (!poly)
 			return nullptr;
@@ -200,8 +191,8 @@ static vtkDataObject* toDecimatedPolyData(vtkDataObject* obj)
 	vtkTriangleFilter* tr = vtkTriangleFilter::New();
 	tr->SetInputData(poly);
 	tr->Update();
-	vtkSmartPointer<vtkPolyData> tmp = vtkSmartPointer<vtkPolyData> (tr->GetOutput());
-	if (!tmp) 
+	vtkSmartPointer<vtkPolyData> tmp = vtkSmartPointer<vtkPolyData>(tr->GetOutput());
+	if (!tmp)
 		return nullptr;
 	tr->Delete();
 
@@ -236,7 +227,7 @@ static void computeDecimatedObjects(QHash<VipPlotVTKObject*, Decimated>& map, co
 	QHash<VipPlotVTKObject*, Decimated> new_map;
 	QVector<VipPlotVTKObject*> vector_to_add;
 
-	for ( auto* plot : plots) {
+	for (auto* plot : plots) {
 		auto it = map.find((VipPlotVTKObject*)plot);
 		bool to_add = false;
 		VipVTKObject obj = plot->rawData();
@@ -292,14 +283,14 @@ static void computeDecimatedObjects(QHash<VipPlotVTKObject*, Decimated>& map, co
 	// remove old objects
 	for (auto it = map.begin(); it != map.end(); ++it) {
 		if (new_map.find(it.key()) == new_map.end()) {
-			//delete value
+			// delete value
 			it.value().plot->deleteLater();
 		}
 	}
 
 	map = std::move(new_map);
 
-	//set all attributes
+	// set all attributes
 	for (auto it = map.begin(); it != map.end(); ++it) {
 		auto* plot = it.key();
 		auto* dec = it.value().plot;
@@ -320,10 +311,7 @@ static void computeDecimatedObjects(QHash<VipPlotVTKObject*, Decimated>& map, co
 		dec->actor()->GetProperty()->SetLighting(plot->actor()->GetProperty()->GetLighting());
 		dec->setSelected(plot->isSelected());
 	}
-
-	
 }
-
 
 class VipVTKGraphicsView::PrivateData
 {
@@ -359,7 +347,6 @@ public:
 	qint64 lastFailContour = 0;
 };
 
-
 VipVTKGraphicsView::VipVTKGraphicsView()
   : VipImageWidget2D()
 {
@@ -376,7 +363,7 @@ VipVTKGraphicsView::VipVTKGraphicsView()
 	d_data->widget->renderWindow()->SetSwapBuffers(0); // don't let VTK swap buffers on us
 
 	// Currently unused
-	//d_data->stats = new OffscreenExtractShapeStatistics(this);
+	// d_data->stats = new OffscreenExtractShapeStatistics(this);
 	d_data->stats = nullptr;
 
 	// Overlayed information widget
@@ -390,10 +377,10 @@ VipVTKGraphicsView::VipVTKGraphicsView()
 	VIP_VTK_OBSERVER(d_data->lut);
 
 	// Thread pool used to extract point data range
-	//int concurrency = std::thread::hardware_concurrency() / 2;
-	//if (concurrency == 0)
+	// int concurrency = std::thread::hardware_concurrency() / 2;
+	// if (concurrency == 0)
 	//	concurrency = 1;
-	//mPool.setMaxThreadCount(concurrency);
+	// mPool.setMaxThreadCount(concurrency);
 
 	// set the colors
 	double min = 0;
@@ -417,8 +404,6 @@ VipVTKGraphicsView::VipVTKGraphicsView()
 		table()->SetTableValue(i, c);
 	}
 	delete map;
-
-	
 
 	// Color palette used to affect colors to data objects
 	d_data->palette = VipColorPalette(VipLinearColorMap::ColorPaletteRandom);
@@ -484,8 +469,6 @@ VipVTKGraphicsView::VipVTKGraphicsView()
 	}
 	widget()->renderWindow()->SetNumberOfLayers(10);
 
-	
-
 	// Add legend and bar to the last layer
 	d_data->renderers.last()->AddActor(d_data->scalarBar);
 	// d_data->renderers.last()->AddActor(mLegend);
@@ -532,18 +515,18 @@ VipVTKGraphicsView::VipVTKGraphicsView()
 	d_data->renderers.last()->AddActor(d_data->cubeAxesActor);
 	*/
 
-	//TEST
+	// TEST
 
 	// Define colors for this example.
 	vtkNew<vtkNamedColors> colors;
 
-	vtkColor3d backgroundColor = colors->GetColor3d("DarkSlateGray");
-	vtkColor3d actorColor = colors->GetColor3d("Tomato");
+	// vtkColor3d backgroundColor = colors->GetColor3d("DarkSlateGray");
+	// vtkColor3d actorColor = colors->GetColor3d("Tomato");
 	vtkColor3d axis1Color = colors->GetColor3d("Salmon");
 	vtkColor3d axis2Color = colors->GetColor3d("PaleGreen");
 	vtkColor3d axis3Color = colors->GetColor3d("LightSkyBlue");
 
-	//TODO
+	// TODO
 	double textColorf[3];
 	QColor tcolor = WidgetTextBrush(qApp->topLevelWidgets().first()).color();
 	vipFromQColor(tcolor, textColorf);
@@ -577,7 +560,6 @@ VipVTKGraphicsView::VipVTKGraphicsView()
 	d_data->cubeAxesActor->GetZAxesGridpolysProperty()->SetColor(textColorf);
 	d_data->cubeAxesActor->GetZAxesGridpolysProperty()->SetOpacity(0.2);
 
-
 	for (int i = 0; i < 3; ++i) {
 		d_data->cubeAxesActor->GetLabelTextProperty(i)->SetFontSize(12);
 		d_data->cubeAxesActor->GetTitleTextProperty(i)->SetFontSize(16);
@@ -592,7 +574,6 @@ VipVTKGraphicsView::VipVTKGraphicsView()
 	d_data->cubeAxesActor->SetUse2DMode(1);
 	d_data->cubeAxesActor->SetLabelScaling(false, 2, 2, 2);
 
-
 #if VTK_MAJOR_VERSION == 6
 	d_data->cubeAxesActor->SetGridLineLocation(VTK_GRID_LINES_FURTHEST);
 #endif
@@ -604,26 +585,21 @@ VipVTKGraphicsView::VipVTKGraphicsView()
 	d_data->cubeAxesActor->YAxisMinorTickVisibilityOff();
 	d_data->cubeAxesActor->ZAxisMinorTickVisibilityOff();
 
-	//d_data->cubeAxesActor->SetFlyModeToStaticEdges();
-	//d_data->cubeAxesActor->SetFlyModeToStaticTriad();
-	//d_data->cubeAxesActor->SetFlyModeToFurthestTriad();
-	//d_data->cubeAxesActor->SetFlyModeToClosestTriad();
+	// d_data->cubeAxesActor->SetFlyModeToStaticEdges();
+	// d_data->cubeAxesActor->SetFlyModeToStaticTriad();
+	// d_data->cubeAxesActor->SetFlyModeToFurthestTriad();
+	// d_data->cubeAxesActor->SetFlyModeToClosestTriad();
 	d_data->cubeAxesActor->SetFlyModeToOuterEdges();
-	//d_data->cubeAxesActor->SetStickyAxes(true);
+	// d_data->cubeAxesActor->SetStickyAxes(true);
 
 	d_data->cubeAxesActor->SetVisibility(0);
 
 	d_data->renderers.first()->AddActor(d_data->cubeAxesActor);
-	
 
-
-	//TEST
-	//mGridAxesActor = vtkSmartPointer<vtkGridAxes3DActor>::New();
-	//mGridAxesActor->SetVisibility(1);
-	//d_data->renderers.first()->AddActor(d_data->cubeAxesActor);
-
-
-
+	// TEST
+	// mGridAxesActor = vtkSmartPointer<vtkGridAxes3DActor>::New();
+	// mGridAxesActor->SetVisibility(1);
+	// d_data->renderers.first()->AddActor(d_data->cubeAxesActor);
 
 	std::array<std::string, 3> xyzLabels{ { "X", "Y", "Z" } };
 	std::array<double, 3> scale{ { 1.0, 1.0, 1.0 } };
@@ -636,8 +612,6 @@ VipVTKGraphicsView::VipVTKGraphicsView()
 	d_data->orientationAxes->SetEnabled(1);
 	d_data->orientationAxes->SetInteractive(0);
 	d_data->orientationAxes->SetViewport(0., 0., 0.2, 0.2);
-	
-	
 
 	widget()->renderWindow()->LineSmoothingOn();
 	widget()->renderWindow()->PolygonSmoothingOn();
@@ -681,7 +655,6 @@ VipVTKGraphicsView::VipVTKGraphicsView()
 	d_data->coordinates->SetViewport(d_data->renderer);
 	VIP_VTK_OBSERVER(d_data->coordinates);
 
-	
 	// set the background
 	this->style()->unpolish(this);
 	this->style()->polish(this);
@@ -699,7 +672,7 @@ VipVTKGraphicsView::VipVTKGraphicsView()
 
 VipVTKGraphicsView::~VipVTKGraphicsView()
 {
-	//delete d_data->stats;
+	// delete d_data->stats;
 }
 
 void VipVTKGraphicsView::resetActiveCameraToDirection(double look_x, double look_y, double look_z, double up_x, double up_y, double up_z)
@@ -812,69 +785,62 @@ void VipVTKGraphicsView::resetActiveCameraToIsometricView()
 	resetCamera();
 }
 
-static void ExpandBounds(vtkRenderer * ren, double bounds[6], vtkMatrix4x4* matrix)
+static void ExpandBounds(vtkRenderer* ren, double bounds[6], vtkMatrix4x4* matrix)
 {
-  if (!matrix)
-  {
-    return;
-  }
+	if (!matrix) {
+		return;
+	}
 
-  // Expand the bounding box by model view transform matrix.
-  double pt[8][4] = { { bounds[0], bounds[2], bounds[5], 1.0 },
-    { bounds[1], bounds[2], bounds[5], 1.0 }, { bounds[1], bounds[2], bounds[4], 1.0 },
-    { bounds[0], bounds[2], bounds[4], 1.0 }, { bounds[0], bounds[3], bounds[5], 1.0 },
-    { bounds[1], bounds[3], bounds[5], 1.0 }, { bounds[1], bounds[3], bounds[4], 1.0 },
-    { bounds[0], bounds[3], bounds[4], 1.0 } };
+	// Expand the bounding box by model view transform matrix.
+	double pt[8][4] = { { bounds[0], bounds[2], bounds[5], 1.0 }, { bounds[1], bounds[2], bounds[5], 1.0 }, { bounds[1], bounds[2], bounds[4], 1.0 }, { bounds[0], bounds[2], bounds[4], 1.0 },
+			    { bounds[0], bounds[3], bounds[5], 1.0 }, { bounds[1], bounds[3], bounds[5], 1.0 }, { bounds[1], bounds[3], bounds[4], 1.0 }, { bounds[0], bounds[3], bounds[4], 1.0 } };
 
-  // \note: Assuming that matrix doesn not have projective component. Hence not
-  // dividing by the homogeneous coordinate after multiplication
-  for (int i = 0; i < 8; ++i)
-  {
-    matrix->MultiplyPoint(pt[i], pt[i]);
-  }
+	// \note: Assuming that matrix doesn not have projective component. Hence not
+	// dividing by the homogeneous coordinate after multiplication
+	for (int i = 0; i < 8; ++i) {
+		matrix->MultiplyPoint(pt[i], pt[i]);
+	}
 
-  // min = mpx = pt[0]
-  double min[4], max[4];
-  for (int i = 0; i < 4; ++i)
-  {
-    min[i] = pt[0][i];
-    max[i] = pt[0][i];
-  }
+	// min = mpx = pt[0]
+	double min[4], max[4];
+	for (int i = 0; i < 4; ++i) {
+		min[i] = pt[0][i];
+		max[i] = pt[0][i];
+	}
 
-  for (int i = 1; i < 8; ++i)
-  {
-    for (int j = 0; j < 3; ++j)
-    {
-      if (min[j] > pt[i][j])
-        min[j] = pt[i][j];
-      if (max[j] < pt[i][j])
-        max[j] = pt[i][j];
-    }
-  }
+	for (int i = 1; i < 8; ++i) {
+		for (int j = 0; j < 3; ++j) {
+			if (min[j] > pt[i][j])
+				min[j] = pt[i][j];
+			if (max[j] < pt[i][j])
+				max[j] = pt[i][j];
+		}
+	}
 
-  // Copy values back to bounds.
-  bounds[0] = min[0];
-  bounds[2] = min[1];
-  bounds[4] = min[2];
+	// Copy values back to bounds.
+	bounds[0] = min[0];
+	bounds[2] = min[1];
+	bounds[4] = min[2];
 
-  bounds[1] = max[0];
-  bounds[3] = max[1];
-  bounds[5] = max[2];
+	bounds[1] = max[0];
+	bounds[3] = max[1];
+	bounds[5] = max[2];
 }
 
-static void ZoomToBoxUsingViewAngle(vtkRenderer * ren, const vtkRecti& box, double offsetRatio)
+static void ZoomToBoxUsingViewAngle(vtkRenderer* ren, const vtkRecti& box, double offsetRatio)
 {
-  const int* size = ren->GetSize();
-  double zf1 = size[0] / static_cast<double>(box.GetWidth());
-  double zf2 = size[1] / static_cast<double>(box.GetHeight());
-  double zoomFactor = std::min(zf1, zf2);
+	const int* size = ren->GetSize();
+	double zf1 = size[0] / static_cast<double>(box.GetWidth());
+	double zf2 = size[1] / static_cast<double>(box.GetHeight());
+	double zoomFactor = std::min(zf1, zf2);
 
-  // OffsetRatio will let a free space between the zoomed data
-  // And the edges of the window
-  ren->GetActiveCamera()->Zoom(zoomFactor * offsetRatio);
+	// OffsetRatio will let a free space between the zoomed data
+	// And the edges of the window
+	ren->GetActiveCamera()->Zoom(zoomFactor * offsetRatio);
 }
 
-void VipVTKGraphicsView::resetCamera(bool closest , double offsetRatio) {
+void VipVTKGraphicsView::resetCamera(bool closest, double offsetRatio)
+{
 	if (closest) {
 		double bounds[6];
 		computeBounds(bounds);
@@ -885,7 +851,7 @@ void VipVTKGraphicsView::resetCamera(bool closest , double offsetRatio) {
 		d_data->renderer->ResetCamera(bounds);
 
 		double expandedBounds[6] = { bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5] };
-		ExpandBounds(d_data->renderer,expandedBounds, d_data->renderer->GetActiveCamera()->GetModelTransformMatrix());
+		ExpandBounds(d_data->renderer, expandedBounds, d_data->renderer->GetActiveCamera()->GetModelTransformMatrix());
 
 		// 1) Compute the screen space bounding box
 		double xmin = VTK_DOUBLE_MAX;
@@ -893,25 +859,21 @@ void VipVTKGraphicsView::resetCamera(bool closest , double offsetRatio) {
 		double xmax = VTK_DOUBLE_MIN;
 		double ymax = VTK_DOUBLE_MIN;
 		double currentPointDisplay[3];
-		for (int i = 0; i < 2; ++i)
-		{
-		for (int j = 0; j < 2; ++j)
-		{
-			for (int k = 0; k < 2; ++k)
-			{
-			double currentPoint[4] = { expandedBounds[i], expandedBounds[j + 2], expandedBounds[k + 4],
-				1.0 };
+		for (int i = 0; i < 2; ++i) {
+			for (int j = 0; j < 2; ++j) {
+				for (int k = 0; k < 2; ++k) {
+					double currentPoint[4] = { expandedBounds[i], expandedBounds[j + 2], expandedBounds[k + 4], 1.0 };
 
-			d_data->renderer->SetWorldPoint(currentPoint);
-			d_data->renderer->WorldToDisplay();
-			d_data->renderer->GetDisplayPoint(currentPointDisplay);
+					d_data->renderer->SetWorldPoint(currentPoint);
+					d_data->renderer->WorldToDisplay();
+					d_data->renderer->GetDisplayPoint(currentPointDisplay);
 
-			xmin = std::min(currentPointDisplay[0], xmin);
-			xmax = std::max(currentPointDisplay[0], xmax);
-			ymin = std::min(currentPointDisplay[1], ymin);
-			ymax = std::max(currentPointDisplay[1], ymax);
+					xmin = std::min(currentPointDisplay[0], xmin);
+					xmax = std::max(currentPointDisplay[0], xmax);
+					ymin = std::min(currentPointDisplay[1], ymin);
+					ymax = std::max(currentPointDisplay[1], ymax);
+				}
 			}
-		}
 		}
 
 		// Project the focal point in screen space
@@ -953,7 +915,6 @@ void VipVTKGraphicsView::resetCamera(bool closest , double offsetRatio) {
 	else
 		resetCamera();
 }
-
 
 void VipVTKGraphicsView::setBackgroundColor(const QColor& color)
 {
@@ -1052,8 +1013,8 @@ void VipVTKGraphicsView::propagateSourceProperties()
 	QList<VipAbstractScale*> scales = this->area()->allScales();
 	QSet<VipPlotItem*> its;
 	for (int i = 0; i < scales.size(); ++i)
-		its.unite(vipToSet( scales[i]->plotItems()));
-	QList<VipPlotItem*> items ( its.begin(), its.end()); // this->area()->findItems<VipPlotItem*>();
+		its.unite(vipToSet(scales[i]->plotItems()));
+	QList<VipPlotItem*> items(its.begin(), its.end()); // this->area()->findItems<VipPlotItem*>();
 	for (int i = 0; i < items.size(); ++i) {
 		if (VipDisplayObject* display = items[i]->property("VipDisplayObject").value<VipDisplayObject*>()) {
 			for (QVariantMap::const_iterator it = props.begin(); it != props.end(); ++it)
@@ -1161,7 +1122,7 @@ vtkLookupTable* VipVTKGraphicsView::table() const
 {
 	return d_data->lut;
 }
-vtkCubeAxesActor* VipVTKGraphicsView::cubeAxesActor() const 
+vtkCubeAxesActor* VipVTKGraphicsView::cubeAxesActor() const
 {
 	return d_data->cubeAxesActor;
 }
@@ -1259,7 +1220,7 @@ bool VipVTKGraphicsView::trackingEnabled() const
 	return d_data->trackingEnabled;
 }
 
-void VipVTKGraphicsView::setOrientationMarkerWidgetVisible(bool vis) 
+void VipVTKGraphicsView::setOrientationMarkerWidgetVisible(bool vis)
 {
 	d_data->orientationAxes->GetOrientationMarker()->SetVisibility(vis);
 	refresh();
@@ -1281,7 +1242,7 @@ bool VipVTKGraphicsView::lighting() const
 	return d_data->hasLight;
 }
 
-bool VipVTKGraphicsView::resetCameraEnabled() const 
+bool VipVTKGraphicsView::resetCameraEnabled() const
 {
 	return d_data->resetCameraEnabled;
 }
@@ -1294,7 +1255,7 @@ void VipVTKGraphicsView::setResetCameraEnabled(bool enable)
 void VipVTKGraphicsView::applyLighting()
 {
 	PlotVipVTKObjectList all = objects();
-	//auto locks = vipLockVTKObjects(mDataObjects);
+	// auto locks = vipLockVTKObjects(mDataObjects);
 	for (auto& obj : all) {
 		if (obj->hasActor())
 			obj->actor()->GetProperty()->SetLighting(d_data->hasLight);
@@ -1329,11 +1290,11 @@ bool VipVTKGraphicsView::findPointAttributeBounds(const VipVTKObjectList& objs, 
 
 	const auto* objects = &objs;
 	for (int i = 0; i < objs.size(); ++i) {
-		
+
 		if ((*objects)[i].data() && (*objects)[i].data()->IsA("vtkDataSet")) {
 			vtkAbstractArray* array = nullptr;
-			
-			if(type ==VipVTKObject::Point)
+
+			if (type == VipVTKObject::Point)
 				array = (*objects)[i].pointsAttribute(attribute);
 			else
 				array = (*objects)[i].cellsAttribute(attribute);
@@ -1341,20 +1302,19 @@ bool VipVTKGraphicsView::findPointAttributeBounds(const VipVTKObjectList& objs, 
 			if (array && array->IsA("vtkDataArray")) {
 				vtkDataArray* data_array = static_cast<vtkDataArray*>(array);
 
-				//mPool.start([&]() { 
-					double range[2];
-					data_array->GetRange(range, component);
-					lock.lock();
-					*min = qMin(*min, range[0]);
-					*max = qMax(*max, range[1]);
-					res = true;
-					lock.unlock();
+				// mPool.start([&]() {
+				double range[2];
+				data_array->GetRange(range, component);
+				lock.lock();
+				*min = qMin(*min, range[0]);
+				*max = qMax(*max, range[1]);
+				res = true;
+				lock.unlock();
 				//	});
-				
 			}
 		}
 	}
-	//mPool.waitForDone();
+	// mPool.waitForDone();
 
 	return res;
 }
@@ -1481,7 +1441,7 @@ vtkRenderer* VipVTKGraphicsView::renderer()
 	return d_data->renderer;
 }
 
-const QList<vtkRenderer*>& VipVTKGraphicsView::renderers() const 
+const QList<vtkRenderer*>& VipVTKGraphicsView::renderers() const
 {
 	return d_data->renderers;
 }
@@ -1494,9 +1454,9 @@ VipFieldOfView VipVTKGraphicsView::currentCamera() const
 {
 	VipFieldOfView fov;
 	fov.importCamera(d_data->renderer->GetActiveCamera());
-	//TEST: do it twice?
+	// TEST: do it twice?
 	fov.importCamera(d_data->renderer->GetActiveCamera());
-	
+
 	fov.name = "current";
 	return fov;
 }
@@ -1580,10 +1540,10 @@ void VipVTKGraphicsView::setAxesVisible(bool visible)
 	refresh();
 }
 
-void VipVTKGraphicsView::computeBounds(double *bounds) 
+void VipVTKGraphicsView::computeBounds(double* bounds)
 {
 	auto plots = objects();
-	auto lockers = vipLockVTKObjects(fromPlotVipVTKObject( plots));
+	auto lockers = vipLockVTKObjects(fromPlotVipVTKObject(plots));
 
 	vtkRendererCollection* col = widget()->renderWindow()->GetRenderers();
 	col->InitTraversal();
@@ -1682,7 +1642,6 @@ void VipVTKGraphicsView::computeColorMap()
 	}
 }
 
-
 void VipVTKGraphicsView::mousePressEvent(QMouseEvent* event)
 {
 	// TEST
@@ -1691,9 +1650,9 @@ void VipVTKGraphicsView::mousePressEvent(QMouseEvent* event)
 
 	if (d_data->trackingEnabled) {
 		d_data->contours.SetState(OffscreenExtractContour::Disable);
-		//d_data->contours.SetEnabled(false);
+		// d_data->contours.SetEnabled(false);
 	}
-	
+
 	QList<QGraphicsItem*> items = this->items(event->pos());
 	d_data->itemUnderMouse = nullptr;
 	for (int i = 0; i < items.size(); ++i) {
@@ -1725,9 +1684,6 @@ void VipVTKGraphicsView::mouseMoveEvent(QMouseEvent* event)
 	// lock the data objects
 	auto lst = objects();
 	auto lockers = vipLockVTKObjects(fromPlotVipVTKObject(lst));
-
-	
-
 
 	// send the event to the VipImageWidget2D.
 	// If the event is not accepted, forward it tot the viewport.
@@ -1764,7 +1720,7 @@ void VipVTKGraphicsView::mouseMoveEvent(QMouseEvent* event)
 		// For that check if a plot object is hovered while the
 		// contour extractor returns and empty object id.
 		if (d_data->trackingEnabled) {
-			
+
 			/* if (d_data->contours.ObjectId(event->pos()) < 0) {
 				QPointF scene = mapToScene(event->pos());
 				bool has_hover = false;
@@ -1787,7 +1743,6 @@ void VipVTKGraphicsView::mouseMoveEvent(QMouseEvent* event)
 				}
 			}*/
 		}
-		
 	}
 
 	refresh();
@@ -1817,7 +1772,6 @@ void VipVTKGraphicsView::mouseReleaseEvent(QMouseEvent* event)
 	VipImageWidget2D::mouseReleaseEvent(event);
 	static_cast<VipVTKWidget*>(viewport())->event(event);
 
-
 	refresh();
 }
 // overloaded key press handler
@@ -1827,7 +1781,6 @@ void VipVTKGraphicsView::keyPressEvent(QKeyEvent* event)
 	auto lst = objects();
 	auto lockers = vipLockVTKObjects(fromPlotVipVTKObject(lst));
 
-
 	if (d_data->itemUnderMouse) {
 		VipImageWidget2D::keyPressEvent(event);
 		if (!VipPlotItem::eventAccepted())
@@ -1835,7 +1788,7 @@ void VipVTKGraphicsView::keyPressEvent(QKeyEvent* event)
 	}
 	else
 		static_cast<VipVTKWidget*>(viewport())->event(event);
-	//viewport()->update();
+	// viewport()->update();
 	refresh();
 }
 // overloaded key release handler
@@ -1845,7 +1798,6 @@ void VipVTKGraphicsView::keyReleaseEvent(QKeyEvent* event)
 	auto lst = objects();
 	auto lockers = vipLockVTKObjects(fromPlotVipVTKObject(lst));
 
-
 	if (d_data->itemUnderMouse) {
 		VipImageWidget2D::keyReleaseEvent(event);
 		if (!VipPlotItem::eventAccepted())
@@ -1853,7 +1805,7 @@ void VipVTKGraphicsView::keyReleaseEvent(QKeyEvent* event)
 	}
 	else
 		static_cast<VipVTKWidget*>(viewport())->event(event);
-	//viewport()->update();
+	// viewport()->update();
 	refresh();
 }
 // overload wheel mouse event
@@ -1874,7 +1826,7 @@ void VipVTKGraphicsView::wheelEvent(QWheelEvent* event)
 	}
 	else
 		static_cast<VipVTKWidget*>(viewport())->event(event);
-	//viewport()->update();
+	// viewport()->update();
 	refresh();
 
 	QMetaObject::invokeMethod(this, "touchCamera", Qt::QueuedConnection);
@@ -1882,9 +1834,9 @@ void VipVTKGraphicsView::wheelEvent(QWheelEvent* event)
 
 void VipVTKGraphicsView::paintEvent(QPaintEvent* evt)
 {
-	//glEnable(GL_MULTISAMPLE);
-	//glEnable(GL_LINE_SMOOTH);
-	//glEnable(GL_POLYGON_SMOOTH);
+	// glEnable(GL_MULTISAMPLE);
+	// glEnable(GL_LINE_SMOOTH);
+	// glEnable(GL_POLYGON_SMOOTH);
 
 	// qint64 st = QDateTime::currentMSecsSinceEpoch();
 	VipImageWidget2D::paintEvent(evt);
@@ -1898,7 +1850,7 @@ void VipVTKGraphicsView::drawBackground(QPainter* p, const QRectF&)
 #if QT_VERSION >= 0x040600
 	p->beginNativePainting();
 #endif
-	d_data->widget->paintGL(); 
+	d_data->widget->paintGL();
 #if QT_VERSION >= 0x040600
 	p->endNativePainting();
 #endif
@@ -1929,7 +1881,6 @@ void VipVTKGraphicsView::touchCamera()
 		items[i]->geometryChanged();
 	}
 }
-
 
 /* void VipVTKGraphicsView::drawForeground(QPainter*, const QRectF&) {
 
@@ -1966,16 +1917,16 @@ void VipVTKGraphicsView::resizeEvent(QResizeEvent* event)
 
 void VipVTKGraphicsView::computeAxesBounds()
 {
-	double extend_factor = 0;//0.2;
+	double extend_factor = 0; // 0.2;
 	double bounds[6];
-	double center[3];
-	//double end_point[3];
+	// double center[3];
+	// double end_point[3];
 	computeVisualBounds(bounds);
 
 	if (extend_factor != 0) {
 
 		for (int i = 0; i < 3; ++i) {
-			center[i] = (bounds[i * 2] + bounds[i * 2 + 1]) / 2;
+			// center[i] = (bounds[i * 2] + bounds[i * 2 + 1]) / 2;
 
 			double extent = bounds[i * 2 + 1] - bounds[i * 2];
 			bounds[i * 2] = bounds[i * 2] - extent * extend_factor;
@@ -1990,13 +1941,12 @@ void VipVTKGraphicsView::computeAxesBounds()
 	engine.autoScale(10, bounds[2], bounds[3], step_size);
 	step_size = 0;
 	engine.autoScale(10, bounds[4], bounds[5], step_size);
-	
+
 	d_data->cubeAxesActor->SetBounds(bounds);
 	d_data->cubeAxesActor->Modified();
 
-	//TEST
-	//mGridAxesActor->SetGridBounds(bounds);
-
+	// TEST
+	// mGridAxesActor->SetGridBounds(bounds);
 }
 
 static VipArchive& operator<<(VipArchive& arch, const VipVTKGraphicsView*)
@@ -2026,4 +1976,4 @@ static int registerOperators()
 	return 0;
 }
 
-static int _registerOperators = vipStaticInit("registerOperators",registerOperators);
+static int _registerOperators = vipStaticInit("registerOperators", registerOperators);

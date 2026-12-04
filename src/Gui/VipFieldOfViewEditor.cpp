@@ -13,7 +13,7 @@
 #include <qtoolbar.h>
 #include <qsplitter.h>
 
-static void formatGroupBox(QGroupBox * box, const QString & str, bool checkable = false)
+static void formatGroupBox(QGroupBox* box, const QString& str, bool checkable = false)
 {
 	QFont f = box->font();
 	f.setBold(true);
@@ -23,20 +23,17 @@ static void formatGroupBox(QGroupBox * box, const QString & str, bool checkable 
 	box->setCheckable(checkable);
 }
 
-static QGroupBox * groupBox(const QString & str, bool checkable = false)
+/*static QGroupBox * groupBox(const QString & str, bool checkable = false)
 {
 	QGroupBox * res = new QGroupBox(str);
 	formatGroupBox(res,str, checkable);
 	return res;
-}
+}*/
 
-
-
-
-VipPoint3DEditor::VipPoint3DEditor(QWidget * parent)
-:QWidget(parent)
+VipPoint3DEditor::VipPoint3DEditor(QWidget* parent)
+  : QWidget(parent)
 {
-	QHBoxLayout * lay = new QHBoxLayout;
+	QHBoxLayout* lay = new QHBoxLayout;
 	lay->addWidget(&x);
 	lay->addWidget(&y);
 	lay->addWidget(&z);
@@ -53,7 +50,7 @@ VipPoint3DEditor::VipPoint3DEditor(QWidget * parent)
 	y.setValidator(new QDoubleValidator);
 	z.setValidator(new QDoubleValidator);*/
 
-	lay->setContentsMargins(0,0,0,0);
+	lay->setContentsMargins(0, 0, 0, 0);
 	setLayout(lay);
 
 	connect(&x, SIGNAL(textChanged(const QString&)), this, SLOT(EmitChanged()));
@@ -61,36 +58,32 @@ VipPoint3DEditor::VipPoint3DEditor(QWidget * parent)
 	connect(&z, SIGNAL(textChanged(const QString&)), this, SLOT(EmitChanged()));
 }
 
-void VipPoint3DEditor::SetValue(const double * v)
+void VipPoint3DEditor::SetValue(const double* v)
 {
 	x.setValue((v[0]));
 	y.setValue((v[1]));
 	z.setValue((v[2]));
 }
 
-bool VipPoint3DEditor::GetValue(double * v) const
+bool VipPoint3DEditor::GetValue(double* v) const
 {
-	bool ok1 = true, ok2=true, ok3=true;
+	bool ok1 = true, ok2 = true, ok3 = true;
 	v[0] = x.value();
 	v[1] = y.value();
 	v[2] = z.value();
 	return ok1 && ok2 && ok3;
 }
 
-double * VipPoint3DEditor::GetValue() const
+double* VipPoint3DEditor::GetValue() const
 {
 	GetValue(const_cast<double*>(value));
 	return const_cast<double*>(value);
 }
 
-
-
-
-
-VipFOVTimeEditor::VipFOVTimeEditor(QWidget * parent)
-	:QWidget(parent)
+VipFOVTimeEditor::VipFOVTimeEditor(QWidget* parent)
+  : QWidget(parent)
 {
-	QHBoxLayout * lay = new QHBoxLayout();
+	QHBoxLayout* lay = new QHBoxLayout();
 	lay->addWidget(&nanoTimeEdit);
 	lay->addWidget(&dateEdit);
 
@@ -101,7 +94,7 @@ VipFOVTimeEditor::VipFOVTimeEditor(QWidget * parent)
 	dateEdit.setDisplayFormat("dd MMM yyyy , hh:mm:ss");
 	dateEdit.setCalendarPopup(true);
 
-	connect(&dateEdit, SIGNAL(dateTimeChanged(const QDateTime &)), this, SLOT(dateEdited()));
+	connect(&dateEdit, SIGNAL(dateTimeChanged(const QDateTime&)), this, SLOT(dateEdited()));
 	connect(&nanoTimeEdit, SIGNAL(textChanged(const QString&)), this, SLOT(nanoTimeEdited()));
 
 	setLayout(lay);
@@ -114,7 +107,7 @@ void VipFOVTimeEditor::setTime(qint64 nano_time)
 
 	nanoTimeEdit.setText(QString::number(nano_time));
 	if (nano_time != VipInvalidTime)
-		dateEdit.setDateTime(QDateTime::fromMSecsSinceEpoch(nano_time/1000000));
+		dateEdit.setDateTime(QDateTime::fromMSecsSinceEpoch(nano_time / 1000000));
 	else
 		dateEdit.setDateTime(QDateTime());
 
@@ -135,35 +128,31 @@ qint64 VipFOVTimeEditor::time() const
 void VipFOVTimeEditor::dateEdited()
 {
 	QDateTime d = dateEdit.dateTime();
-	if (d != date)
-	{
+	if (d != date) {
 		date = d;
-		qint64 t = d.toMSecsSinceEpoch()*1000000;
-		nanoTimeEdit.setText(QString::number(t ));
+		qint64 t = d.toMSecsSinceEpoch() * 1000000;
+		nanoTimeEdit.setText(QString::number(t));
 	}
 }
 
 void VipFOVTimeEditor::nanoTimeEdited()
 {
 	qint64 t = time();
-	if (t != VipInvalidTime)
-	{
+	if (t != VipInvalidTime) {
 		dateEdit.blockSignals(true);
-		dateEdit.setDateTime(QDateTime::fromMSecsSinceEpoch(t/1000000));
+		dateEdit.setDateTime(QDateTime::fromMSecsSinceEpoch(t / 1000000));
 		dateEdit.blockSignals(false);
 		Q_EMIT changed();
 	}
 }
 
-
-
-VipFOVOffsetEditor::VipFOVOffsetEditor(QWidget * parent)
-	:QWidget(parent)
+VipFOVOffsetEditor::VipFOVOffsetEditor(QWidget* parent)
+  : QWidget(parent)
 {
-	m_image.setPixmap(vipPixmap("camera_angles.png").scaled(150,100,Qt::IgnoreAspectRatio,Qt::SmoothTransformation));
+	m_image.setPixmap(vipPixmap("camera_angles.png").scaled(150, 100, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
 
-	QWidget * yaw = new QWidget();
-	QHBoxLayout * yawlay = new QHBoxLayout();
+	QWidget* yaw = new QWidget();
+	QHBoxLayout* yawlay = new QHBoxLayout();
 	yawlay->setContentsMargins(0, 0, 0, 0);
 	yawlay->addWidget(&m_r_add_yaw);
 	yawlay->addWidget(&m_add_yaw);
@@ -171,8 +160,8 @@ VipFOVOffsetEditor::VipFOVOffsetEditor(QWidget * parent)
 	yawlay->addWidget(&m_fixed_yaw);
 	yaw->setLayout(yawlay);
 
-	QWidget * pitch = new QWidget();
-	QHBoxLayout * pitchlay = new QHBoxLayout();
+	QWidget* pitch = new QWidget();
+	QHBoxLayout* pitchlay = new QHBoxLayout();
 	pitchlay->setContentsMargins(0, 0, 0, 0);
 	pitchlay->addWidget(&m_r_add_pitch);
 	pitchlay->addWidget(&m_add_pitch);
@@ -180,8 +169,8 @@ VipFOVOffsetEditor::VipFOVOffsetEditor(QWidget * parent)
 	pitchlay->addWidget(&m_fixed_pitch);
 	pitch->setLayout(pitchlay);
 
-	QWidget * roll = new QWidget();
-	QHBoxLayout * rolllay = new QHBoxLayout();
+	QWidget* roll = new QWidget();
+	QHBoxLayout* rolllay = new QHBoxLayout();
 	rolllay->setContentsMargins(0, 0, 0, 0);
 	rolllay->addWidget(&m_r_add_roll);
 	rolllay->addWidget(&m_add_roll);
@@ -189,8 +178,8 @@ VipFOVOffsetEditor::VipFOVOffsetEditor(QWidget * parent)
 	rolllay->addWidget(&m_fixed_roll);
 	roll->setLayout(rolllay);
 
-	QWidget * alt = new QWidget();
-	QHBoxLayout * altlay = new QHBoxLayout();
+	QWidget* alt = new QWidget();
+	QHBoxLayout* altlay = new QHBoxLayout();
 	altlay->setContentsMargins(0, 0, 0, 0);
 	altlay->addWidget(&m_r_add_alt);
 	altlay->addWidget(&m_add_alt);
@@ -198,14 +187,13 @@ VipFOVOffsetEditor::VipFOVOffsetEditor(QWidget * parent)
 	altlay->addWidget(&m_fixed_alt);
 	alt->setLayout(altlay);
 
-	QVBoxLayout * vlay = new QVBoxLayout();
+	QVBoxLayout* vlay = new QVBoxLayout();
 	vlay->addWidget(yaw);
 	vlay->addWidget(pitch);
 	vlay->addWidget(roll);
 	vlay->addWidget(alt);
 
-
-	QHBoxLayout * lay = new QHBoxLayout();
+	QHBoxLayout* lay = new QHBoxLayout();
 	lay->addWidget(&m_image);
 	lay->addLayout(vlay);
 	setLayout(lay);
@@ -257,7 +245,6 @@ VipFOVOffsetEditor::VipFOVOffsetEditor(QWidget * parent)
 	connect(&m_r_fixed_pitch, SIGNAL(clicked(bool)), this, SLOT(emitChanged()));
 	connect(&m_r_fixed_roll, SIGNAL(clicked(bool)), this, SLOT(emitChanged()));
 	connect(&m_r_fixed_alt, SIGNAL(clicked(bool)), this, SLOT(emitChanged()));
-
 }
 
 double VipFOVOffsetEditor::additionalYaw() const
@@ -357,14 +344,12 @@ void VipFOVOffsetEditor::setUseFixedAltitude(bool enable)
 	m_r_fixed_alt.setChecked(enable);
 }
 
-
-
-
-VipFOVEditor::VipFOVEditor(QWidget * parent )
-:QWidget(parent), lastSender(nullptr)
+VipFOVEditor::VipFOVEditor(QWidget* parent)
+  : QWidget(parent)
+  , lastSender(nullptr)
 {
 	{
-		QGridLayout * lay = new QGridLayout;
+		QGridLayout* lay = new QGridLayout;
 		int row = 0;
 
 		lay->addWidget(new QLabel("Name: "), row, 0);
@@ -406,8 +391,6 @@ VipFOVEditor::VipFOVEditor(QWidget * parent )
 		lay->addWidget(new QLabel("Crop Y: "), row, 0);
 		lay->addWidget(&cropY, row++, 1);
 
-		
-
 		lay->addWidget(VipLineWidget::createSunkenHLine(), row++, 0, 1, 2);
 		lay->addWidget(new QLabel("Camera time: "), row, 0);
 		lay->addWidget(&time, row++, 1);
@@ -416,8 +399,8 @@ VipFOVEditor::VipFOVEditor(QWidget * parent )
 	}
 
 	{
-		//Currently, disable optical distortion
-		QGridLayout * lay = new QGridLayout;
+		// Currently, disable optical distortion
+		QGridLayout* lay = new QGridLayout;
 		int row = 0;
 
 		lay->addWidget(new QLabel("K2: "), row, 0);
@@ -437,17 +420,16 @@ VipFOVEditor::VipFOVEditor(QWidget * parent )
 		opticalDistortions.hide();
 	}
 
-
-	formatGroupBox(&showStdOptions,"Standard parameters",true);
+	formatGroupBox(&showStdOptions, "Standard parameters", true);
 	formatGroupBox(&showOpticalDistortions, "Optical distortion parameters", true);
 	opticalDistortions.hide();
-	
+
 	connect(&showStdOptions, SIGNAL(clicked(bool)), &stdOptions, SLOT(setVisible(bool)));
 	connect(&showOpticalDistortions, SIGNAL(clicked(bool)), &opticalDistortions, SLOT(setVisible(bool)));
-	connect(&showStdOptions, SIGNAL(clicked(bool)), this, SLOT(EmitSizeChanged()),Qt::QueuedConnection);
+	connect(&showStdOptions, SIGNAL(clicked(bool)), this, SLOT(EmitSizeChanged()), Qt::QueuedConnection);
 	connect(&showOpticalDistortions, SIGNAL(clicked(bool)), this, SLOT(EmitSizeChanged()), Qt::QueuedConnection);
 
-	QVBoxLayout *lay = new QVBoxLayout();
+	QVBoxLayout* lay = new QVBoxLayout();
 	lay->setSpacing(5);
 	lay->addWidget(&showStdOptions);
 	lay->addWidget(&stdOptions);
@@ -473,11 +455,11 @@ VipFOVEditor::VipFOVEditor(QWidget * parent )
 	cropX.setToolTip("Horizontal coordinate of the top left corner of the cropped picture in the entire picture");
 	cropY.setToolTip("Vertical coordinate of the top left corner of the cropped picture in the entire picture");
 
-	viewUp.addItems(QStringList()<<"X"<<"Y"<<"Z");
-	pixWidth.setRange(0,10000);
-	pixHeight.setRange(0,10000);
-	cropX.setRange(-10000,10000);
-	cropY.setRange(-10000,10000);
+	viewUp.addItems(QStringList() << "X" << "Y" << "Z");
+	pixWidth.setRange(0, 10000);
+	pixHeight.setRange(0, 10000);
+	cropX.setRange(-10000, 10000);
+	cropY.setRange(-10000, 10000);
 
 	verticalFov.setText("0");
 	horizontalFov.setText("0");
@@ -491,7 +473,7 @@ VipFOVEditor::VipFOVEditor(QWidget * parent )
 	P1.setText("0");
 	P2.setText("0");
 	AlphaC.setText("0");
-		
+
 	connect(&name, SIGNAL(textChanged(const QString&)), this, SLOT(EmitChanged()));
 	connect(&pupilPos, SIGNAL(changed()), this, SLOT(EmitChanged()));
 	connect(&targetPoint, SIGNAL(changed()), this, SLOT(EmitChanged()));
@@ -514,13 +496,13 @@ VipFOVEditor::VipFOVEditor(QWidget * parent )
 	connect(&AlphaC, SIGNAL(textChanged(const QString&)), this, SLOT(EmitChanged()));
 }
 
-QGroupBox* VipFOVEditor::AddSection(const QString & section_name, QWidget * section)
+QGroupBox* VipFOVEditor::AddSection(const QString& section_name, QWidget* section)
 {
-	QGroupBox * box = new QGroupBox();
+	QGroupBox* box = new QGroupBox();
 	formatGroupBox(box, section_name, true);
 
-	QVBoxLayout * lay = static_cast<QVBoxLayout*>(layout());
-	lay->insertWidget(lay->count()-1, box);
+	QVBoxLayout* lay = static_cast<QVBoxLayout*>(layout());
+	lay->insertWidget(lay->count() - 1, box);
 	lay->insertWidget(lay->count() - 1, section);
 
 	connect(box, SIGNAL(clicked(bool)), section, SLOT(setVisible(bool)));
@@ -529,7 +511,7 @@ QGroupBox* VipFOVEditor::AddSection(const QString & section_name, QWidget * sect
 	return box;
 }
 
-void VipFOVEditor::setFieldOfView(const VipFieldOfView & fov)
+void VipFOVEditor::setFieldOfView(const VipFieldOfView& fov)
 {
 	name.setText(fov.name);
 	pupilPos.SetValue(fov.pupil);
@@ -544,7 +526,7 @@ void VipFOVEditor::setFieldOfView(const VipFieldOfView & fov)
 	pixHeight.setValue(fov.height);
 	cropX.setValue(fov.crop_x);
 	cropY.setValue(fov.crop_y);
-	time.setTime(fov.time );
+	time.setTime(fov.time);
 	K2.setText(QString::number(fov.K2));
 	K4.setText(QString::number(fov.K4));
 	K6.setText(QString::number(fov.K6));
@@ -578,35 +560,25 @@ VipFieldOfView VipFOVEditor::fieldOfView() const
 	fov.time = time.time() == VipInvalidTime ? VipInvalidTime : time.time();
 	fov.attributes = FOV.attributes;
 	return fov;
-
 }
-
-
-
-
-
-
-
 
 struct FOVListWidget : public QListWidget
 {
-	VipFOVSequenceEditor * editor;
+	VipFOVSequenceEditor* editor;
 
-	virtual void dropEvent(QDropEvent * evt)
+	virtual void dropEvent(QDropEvent* evt)
 	{
 		QListWidget::dropEvent(evt);
 		editor->CheckValidity();
 	}
 
-	virtual void keyPressEvent(QKeyEvent * evt)
+	virtual void keyPressEvent(QKeyEvent* evt)
 	{
-		if (evt->key() == Qt::Key_Delete)
-		{
+		if (evt->key() == Qt::Key_Delete) {
 			editor->RemoveSelectedFOVs();
 		}
-		else if (evt->key() == Qt::Key_A && (evt->modifiers() & Qt::CTRL))
-		{
-			//select all
+		else if (evt->key() == Qt::Key_A && (evt->modifiers() & Qt::CTRL)) {
+			// select all
 			for (int i = 0; i < count(); ++i)
 				item(i)->setSelected(true);
 		}
@@ -618,29 +590,24 @@ static qint64 year2000 = QDateTime::fromString("2000", "yyyy").toMSecsSinceEpoch
 struct FOVListItem : public QListWidgetItem
 {
 	VipFieldOfView fov;
-	void SetFov(const VipFieldOfView & f)
+	void SetFov(const VipFieldOfView& f)
 	{
 		fov = f;
-		//display a comprehensive text
-		if( f.time > year2000)
-		{
-			setText(QDateTime::fromMSecsSinceEpoch(f.time/1000000).toString("hh:mm:ss.zzz"));
+		// display a comprehensive text
+		if (f.time > year2000) {
+			setText(QDateTime::fromMSecsSinceEpoch(f.time / 1000000).toString("hh:mm:ss.zzz"));
 		}
-		else
-		{
+		else {
 			setText(QString::number(f.time / 1000000000.0) + " s");
 		}
-		
-		//only set the attributes as tool tip
+
+		// only set the attributes as tool tip
 		QVariantMap attrs = f.attributes;
-		if (attrs.size())
-		{
+		if (attrs.size()) {
 			QString tool_tip;
 			int count = 0;
-			for (QVariantMap::const_iterator it = attrs.begin(); it != attrs.end(); ++it, ++count)
-			{
-				if (count >= 30)
-				{
+			for (QVariantMap::const_iterator it = attrs.begin(); it != attrs.end(); ++it, ++count) {
+				if (count >= 30) {
 					tool_tip += "...<br>";
 					break;
 				}
@@ -648,23 +615,22 @@ struct FOVListItem : public QListWidgetItem
 			}
 			setToolTip(tool_tip);
 		}
-		
 	}
 };
 
 class VipFOVSequenceEditor::PrivateData
 {
 public:
-	FOVListWidget * times;
-	QWidget *sequenceOptions;
-	VipFOVEditor *editor;
-	
-	QToolBar *controls;
-	QSpinBox *samples;
-	QCheckBox *interpolateFOV;
-	QPushButton *apply;
-	QPushButton *ok;
-	QPushButton *cancel;
+	FOVListWidget* times;
+	QWidget* sequenceOptions;
+	VipFOVEditor* editor;
+
+	QToolBar* controls;
+	QSpinBox* samples;
+	QCheckBox* interpolateFOV;
+	QPushButton* apply;
+	QPushButton* ok;
+	QPushButton* cancel;
 
 	VipFieldOfViewList fovs;
 	VipFieldOfView template_fov;
@@ -674,8 +640,8 @@ public:
 	QPointer<VipFOVItem> item;
 };
 
-VipFOVSequenceEditor::VipFOVSequenceEditor(VipVTKGraphicsView * view, QWidget * parent)
-	:QWidget(parent)
+VipFOVSequenceEditor::VipFOVSequenceEditor(VipVTKGraphicsView* view, QWidget* parent)
+  : QWidget(parent)
 {
 	VIP_CREATE_PRIVATE_DATA();
 	d_data->view = view;
@@ -691,8 +657,7 @@ VipFOVSequenceEditor::VipFOVSequenceEditor(VipVTKGraphicsView * view, QWidget * 
 
 	d_data->times->editor = this;
 	d_data->times->setMaximumWidth(150);
-	
-	
+
 	connect(d_data->controls->addAction(vipIcon("add_page.png"), "Add new field of view"), SIGNAL(triggered(bool)), this, SLOT(AddCurrentFOV()));
 	connect(d_data->controls->addAction(vipIcon("reset.png"), "remove selected fields of view"), SIGNAL(triggered(bool)), this, SLOT(RemoveSelectedFOVs()));
 	d_data->controls->addSeparator();
@@ -709,115 +674,110 @@ VipFOVSequenceEditor::VipFOVSequenceEditor(VipVTKGraphicsView * view, QWidget * 
 	d_data->samples->setValue(0);
 	d_data->samples->setToolTip("Total number of Fields Of View");
 
-	//d_data->apply.setAutoRaise(true);
+	// d_data->apply.setAutoRaise(true);
 	d_data->apply->setText("Apply");
 	d_data->apply->setToolTip("Apply the changes");
 	d_data->ok->setText("Ok");
 	d_data->cancel->setText("Cancel");
-	
 
 	d_data->interpolateFOV->setText("Enable FOV interpolation");
 	d_data->interpolateFOV->setToolTip("If checked, the sample count will be used as the total number of FOV\n"
-		"and the FOV for an intermediate time will be computed by interpoling the 2 closest FOV.\n"
-		"Otherwise, the sample count will be set to the exact number of FOV defined.");
+					   "and the FOV for an intermediate time will be computed by interpoling the 2 closest FOV.\n"
+					   "Otherwise, the sample count will be set to the exact number of FOV defined.");
 
-	connect(d_data->times, SIGNAL(itemDoubleClicked(QListWidgetItem * )), this, SLOT(ApplyCurrentFOV()));
+	connect(d_data->times, SIGNAL(itemDoubleClicked(QListWidgetItem*)), this, SLOT(ApplyCurrentFOV()));
 	connect(d_data->times, SIGNAL(itemSelectionChanged()), this, SLOT(selectionChanged()));
 	connect(d_data->interpolateFOV, SIGNAL(clicked(bool)), this, SLOT(EnabledInterpolation(bool)));
 	connect(d_data->editor, SIGNAL(changed()), this, SLOT(EditorChanged()));
 	connect(d_data->editor, SIGNAL(SizeChanged()), this, SLOT(EmitSizeChanged()));
-	
+
 	connect(d_data->apply, SIGNAL(clicked(bool)), this, SLOT(Apply()));
-	connect(d_data->ok,SIGNAL(clicked(bool)), this, SLOT(Apply()));
+	connect(d_data->ok, SIGNAL(clicked(bool)), this, SLOT(Apply()));
 	connect(d_data->ok, SIGNAL(clicked(bool)), this, SLOT(EmitAccepted()));
 	connect(d_data->cancel, SIGNAL(clicked(bool)), this, SLOT(EmitRejected()));
 
-	QGridLayout * glay = new QGridLayout();
-	glay->addWidget(d_data->controls,0,0,1,2);
+	QGridLayout* glay = new QGridLayout();
+	glay->addWidget(d_data->controls, 0, 0, 1, 2);
 	glay->addWidget(d_data->times, 1, 0, 1, 2);
 	glay->addWidget(d_data->interpolateFOV, 2, 0, 1, 2);
 	glay->addWidget(new QLabel("Sample count"), 3, 0);
 	glay->addWidget(d_data->samples, 3, 1);
 	d_data->sequenceOptions->setLayout(glay);
 
-	QSplitter * splitter = new QSplitter(Qt::Horizontal);
+	QSplitter* splitter = new QSplitter(Qt::Horizontal);
 	splitter->addWidget(d_data->sequenceOptions);
 	d_data->sequenceOptions->hide();
 
-	QWidget * editor = new QWidget();
-	QVBoxLayout * vlay2 = new QVBoxLayout();
+	QWidget* editor = new QWidget();
+	QVBoxLayout* vlay2 = new QVBoxLayout();
 	vlay2->setContentsMargins(0, 0, 0, 0);
 	vlay2->addWidget(d_data->editor);
 	editor->setLayout(vlay2);
 
 	splitter->addWidget(editor);
-	
-	QVBoxLayout * lay = new QVBoxLayout();
+
+	QVBoxLayout* lay = new QVBoxLayout();
 	lay->addWidget(splitter);
 
-	QHBoxLayout * buttons_lay = new QHBoxLayout();
+	QHBoxLayout* buttons_lay = new QHBoxLayout();
 	buttons_lay->addStretch(1);
 	buttons_lay->addWidget(d_data->apply);
 	buttons_lay->addSpacing(50);
 	buttons_lay->addWidget(d_data->ok);
 	buttons_lay->addWidget(d_data->cancel);
 	lay->addLayout(buttons_lay);
-	
+
 	setLayout(lay);
 }
 
 VipFOVSequenceEditor::~VipFOVSequenceEditor() = default;
 
-VipFOVEditor * VipFOVSequenceEditor::Editor() const
+VipFOVEditor* VipFOVSequenceEditor::Editor() const
 {
 	return d_data->editor;
 }
 
-void VipFOVSequenceEditor::SetGraphicsView(VipVTKGraphicsView * view)
+void VipFOVSequenceEditor::SetGraphicsView(VipVTKGraphicsView* view)
 {
 	d_data->view = view;
 }
 
-VipVTKGraphicsView * VipFOVSequenceEditor::GetGraphicsView() const
+VipVTKGraphicsView* VipFOVSequenceEditor::GetGraphicsView() const
 {
 	return d_data->view;
 }
 
-void VipFOVSequenceEditor::SetFOVItem(VipFOVItem * item)
+void VipFOVSequenceEditor::SetFOVItem(VipFOVItem* item)
 {
 	d_data->item = item;
 	if (!d_data->sequence && item)
 		d_data->editor->setFieldOfView(item->plotFov()->rawData());
 }
 
-VipFOVItem * VipFOVSequenceEditor::GetFOVItem() const
+VipFOVItem* VipFOVSequenceEditor::GetFOVItem() const
 {
 	return d_data->item;
 }
 
-void VipFOVSequenceEditor::SetSequence(VipFOVSequence * seq)
+void VipFOVSequenceEditor::SetSequence(VipFOVSequence* seq)
 {
 	d_data->sequence = seq;
-	if (seq && seq->isOpen())
-	{
-		if (seq->count())
-		{
+	if (seq && seq->isOpen()) {
+		if (seq->count()) {
 			d_data->times->blockSignals(true);
 
 			qint64 time = seq->time();
 			qint64 dist = VipInvalidTime;
-			FOVListItem * select = nullptr;
+			FOVListItem* select = nullptr;
 
 			d_data->times->clear();
-			for (int i = 0; i < seq->count(); ++i)
-			{
-				FOVListItem * item = new FOVListItem();
+			for (int i = 0; i < seq->count(); ++i) {
+				FOVListItem* item = new FOVListItem();
 				item->SetFov(seq->at(i));
 				d_data->times->addItem(item);
 
-				//find the closest FOV and select it
-				if (i == 0 || qAbs(seq->at(i).time - time) < dist)
-				{
+				// find the closest FOV and select it
+				if (i == 0 || qAbs(seq->at(i).time - time) < dist) {
 					dist = qAbs(seq->at(i).time - time);
 					select = item;
 				}
@@ -825,27 +785,27 @@ void VipFOVSequenceEditor::SetSequence(VipFOVSequence * seq)
 
 			d_data->times->blockSignals(false);
 
-			//select the right FOV
-			//d_data->times->setItemSelected(select, true);
+			// select the right FOV
+			// d_data->times->setItemSelected(select, true);
 			select->setSelected(true);
 			d_data->editor->blockSignals(true);
 			d_data->editor->setFieldOfView(select->fov);
 			d_data->editor->blockSignals(false);
 
-			//set the sampling count
+			// set the sampling count
 			d_data->samples->setValue(seq->size());
 
-			//set the template fov
+			// set the template fov
 			d_data->template_fov = seq->at(0);
 
-			//set interpolation
+			// set interpolation
 			EnabledInterpolation(seq->count() != seq->size());
 		}
 
 		CheckValidity();
 	}
 
-	d_data->sequenceOptions->setVisible(seq);// && seq->count() > 1);
+	d_data->sequenceOptions->setVisible(seq); // && seq->count() > 1);
 	EmitSizeChanged();
 }
 
@@ -856,12 +816,11 @@ VipFOVSequence* VipFOVSequenceEditor::GetSequence() const
 
 void VipFOVSequenceEditor::Apply()
 {
-	//apply the changes to the current VipFOVSequence
+	// apply the changes to the current VipFOVSequence
 	VipFieldOfViewList fovs = GetFOVs();
 
-	if (d_data->sequence && fovs.size())
-	{
-		//update the FOVs in VipFOVSequence
+	if (d_data->sequence && fovs.size()) {
+		// update the FOVs in VipFOVSequence
 		d_data->sequence->clear();
 
 		// find the name
@@ -897,21 +856,18 @@ void VipFOVSequenceEditor::Apply()
 			// Recompute the camera path
 			d_data->item->setPlotFov(d_data->item->plotFov());
 
-		//reload the processing pool
+		// reload the processing pool
 		if (d_data->view)
 			if (VipVTKPlayer* tokida = VipVTKPlayer::fromChild(d_data->view))
-				if (VipProcessingPool * pool = tokida->processingPool())
+				if (VipProcessingPool* pool = tokida->processingPool())
 					pool->reload();
-
 	}
-	
 }
 
 VipFieldOfView VipFOVSequenceEditor::SelectedFOV() const
 {
 	QList<QListWidgetItem*> selection = d_data->times->selectedItems();
-	if (selection.size())
-	{
+	if (selection.size()) {
 		return static_cast<FOVListItem*>(selection.last())->fov;
 	}
 	else
@@ -921,11 +877,9 @@ VipFieldOfView VipFOVSequenceEditor::SelectedFOV() const
 void VipFOVSequenceEditor::ChangeCurrentFOV()
 {
 	QList<QListWidgetItem*> selection = d_data->times->selectedItems();
-	if (selection.size() && d_data->view)
-	{
-		for (int i = 0; i < selection.size(); ++i)
-		{
-			FOVListItem * item = static_cast<FOVListItem*>(selection.last());
+	if (selection.size() && d_data->view) {
+		for (int i = 0; i < selection.size(); ++i) {
+			FOVListItem* item = static_cast<FOVListItem*>(selection.last());
 			VipFieldOfView fov = static_cast<FOVListItem*>(selection.last())->fov;
 			item->fov.importCamera(d_data->view->renderer()->GetActiveCamera());
 		}
@@ -937,16 +891,15 @@ void VipFOVSequenceEditor::ChangeCurrentFOV()
 void VipFOVSequenceEditor::ApplyCurrentFOV()
 {
 	QList<QListWidgetItem*> selection = d_data->times->selectedItems();
-	if (selection.size() && d_data->view)
-	{
+	if (selection.size() && d_data->view) {
 		VipFieldOfView fov = static_cast<FOVListItem*>(selection.last())->fov;
 		fov.changePointOfView(d_data->view->widget()->renderWindow());
 	}
 }
 
-void VipFOVSequenceEditor::addFieldOfView(const VipFieldOfView & fov)
+void VipFOVSequenceEditor::addFieldOfView(const VipFieldOfView& fov)
 {
-	FOVListItem * item = new FOVListItem();
+	FOVListItem* item = new FOVListItem();
 	item->SetFov(fov);
 
 	d_data->times->addItem(item);
@@ -957,15 +910,14 @@ void VipFOVSequenceEditor::addFieldOfView(const VipFieldOfView & fov)
 
 VipFieldOfViewList VipFOVSequenceEditor::GetFOVs() const
 {
-	//return the full list of VipFieldOfView.
-	//if the list is not valid (if times are nor ordered), return an empty list.
+	// return the full list of VipFieldOfView.
+	// if the list is not valid (if times are nor ordered), return an empty list.
 
 	qint64 time = VipInvalidTime;
 
 	VipFieldOfViewList res;
-	for (int i = 0; i < d_data->times->count(); ++i)
-	{
-		FOVListItem * item = static_cast<FOVListItem*>(d_data->times->item(i));
+	for (int i = 0; i < d_data->times->count(); ++i) {
+		FOVListItem* item = static_cast<FOVListItem*>(d_data->times->item(i));
 		if (i == 0)
 			time = item->fov.time;
 		else if (item->fov.time <= time)
@@ -979,15 +931,14 @@ VipFieldOfViewList VipFOVSequenceEditor::GetFOVs() const
 void VipFOVSequenceEditor::AddCurrentFOV()
 {
 	VipFieldOfView fov = d_data->template_fov;
-	if (d_data->view)
-	{
+	if (d_data->view) {
 		fov.importCamera(d_data->view->renderer()->GetActiveCamera());
 	}
 
-	//set the current time
+	// set the current time
 	if (vipGetMainWindow()->displayArea()->currentDisplayPlayerArea())
 		fov.time = vipGetMainWindow()->displayArea()->currentDisplayPlayerArea()->processingPool()->time();
-	//set the time to the last fov time +1
+	// set the time to the last fov time +1
 	if (fov.time == VipInvalidTime)
 		fov.time = static_cast<FOVListItem*>(d_data->times->item(d_data->times->count() - 1))->fov.time + 1000;
 
@@ -997,15 +948,14 @@ void VipFOVSequenceEditor::AddCurrentFOV()
 void VipFOVSequenceEditor::RemoveSelectedFOVs()
 {
 	QList<QListWidgetItem*> selection = d_data->times->selectedItems();
-	if (selection.size() < d_data->times->count())
-	{
+	if (selection.size() < d_data->times->count()) {
 		d_data->times->blockSignals(true);
 		for (int i = 0; i < selection.size(); ++i)
 			delete selection[i];
 		d_data->times->blockSignals(false);
 
 		d_data->times->item(0)->setSelected(true);
-		//d_data->times->setItemSelected(d_data->times->item(0), true);
+		// d_data->times->setItemSelected(d_data->times->item(0), true);
 	}
 
 	d_data->samples->setValue(qMax(d_data->samples->value(), d_data->times->count()));
@@ -1016,29 +966,25 @@ void VipFOVSequenceEditor::RemoveSelectedFOVs()
 void VipFOVSequenceEditor::selectionChanged()
 {
 	QList<QListWidgetItem*> selection = d_data->times->selectedItems();
-	if (selection.size())
-	{
+	if (selection.size()) {
 		d_data->editor->blockSignals(true);
 		d_data->editor->setFieldOfView(static_cast<FOVListItem*>(selection.last())->fov);
 		d_data->editor->blockSignals(false);
-
 	}
 }
 
 void VipFOVSequenceEditor::EditorChanged()
 {
 	QList<QListWidgetItem*> selection = d_data->times->selectedItems();
-	if (selection.size())
-	{
-		FOVListItem * item = static_cast<FOVListItem*>(selection.last());
+	if (selection.size()) {
+		FOVListItem* item = static_cast<FOVListItem*>(selection.last());
 		QString old_name = item->fov.name;
 		item->SetFov(d_data->editor->fieldOfView());
 		QString new_name = item->fov.name;
 
-		//apply the changes to all selected FOV
-		for (int i = 0; i < selection.size() - 1; ++i)
-		{
-			FOVListItem * it = static_cast<FOVListItem*>(selection[i]);
+		// apply the changes to all selected FOV
+		for (int i = 0; i < selection.size() - 1; ++i) {
+			FOVListItem* it = static_cast<FOVListItem*>(selection[i]);
 
 			if (d_data->editor->lastSender == &d_data->editor->pupilPos)
 				d_data->editor->pupilPos.GetValue(it->fov.pupil);
@@ -1078,12 +1024,9 @@ void VipFOVSequenceEditor::EditorChanged()
 				it->fov.AlphaC = d_data->editor->AlphaC.text().toDouble();
 		}
 
-
-		//if the name changed, apply the change to all other FOV
-		if (new_name != old_name)
-		{
-			for (int i = 0; i < d_data->times->count(); ++i)
-			{
+		// if the name changed, apply the change to all other FOV
+		if (new_name != old_name) {
+			for (int i = 0; i < d_data->times->count(); ++i) {
 				static_cast<FOVListItem*>(d_data->times->item(i))->fov.name = new_name;
 			}
 			d_data->template_fov.name = new_name;
@@ -1104,13 +1047,11 @@ void VipFOVSequenceEditor::EnabledInterpolation(bool enable)
 bool VipFOVSequenceEditor::CheckValidity()
 {
 	qint64 time = VipInvalidTime;
-	for (int i = 0; i < d_data->times->count(); ++i)
-	{
-		FOVListItem * item = static_cast<FOVListItem*>(d_data->times->item(i));
+	for (int i = 0; i < d_data->times->count(); ++i) {
+		FOVListItem* item = static_cast<FOVListItem*>(d_data->times->item(i));
 		if (i == 0)
 			time = item->fov.time;
-		else if (item->fov.time <= time)
-		{
+		else if (item->fov.time <= time) {
 			d_data->times->setStyleSheet("border: 1px solid red;");
 			return false;
 		}
@@ -1120,12 +1061,8 @@ bool VipFOVSequenceEditor::CheckValidity()
 	return true;
 }
 
-
-
-
-
-VipFOVSequenceEditorTool::VipFOVSequenceEditorTool(VipMainWindow * window)
-	:VipToolWidget(window)
+VipFOVSequenceEditorTool::VipFOVSequenceEditorTool(VipMainWindow* window)
+  : VipToolWidget(window)
 {
 	m_editor = new VipFOVSequenceEditor();
 	m_editor->setMaximumWidth(800);
@@ -1138,13 +1075,12 @@ VipFOVSequenceEditorTool::VipFOVSequenceEditorTool(VipMainWindow * window)
 	connect(m_editor, SIGNAL(SizeChanged()), this, SLOT(resetSize()));
 }
 
-VipFOVSequenceEditor * VipFOVSequenceEditorTool::editor() const
+VipFOVSequenceEditor* VipFOVSequenceEditorTool::editor() const
 {
 	return m_editor;
 }
 
-
-VipFOVSequenceEditorTool * vipGetFOVSequenceEditorTool(VipMainWindow * win)
+VipFOVSequenceEditorTool* vipGetFOVSequenceEditorTool(VipMainWindow* win)
 {
 	static VipFOVSequenceEditorTool* tool = new VipFOVSequenceEditorTool(win);
 	return tool;

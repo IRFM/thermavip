@@ -63,7 +63,6 @@ static inline double dist(const double p1[3], const double p2[3])
 	return sqrt(x * x + y * y + z * z);
 }
 
-
 #define crossProduct(a, b, c)                                                                                                                                                                          \
 	(a)[0] = (b)[1] * (c)[2] - (c)[1] * (b)[2];                                                                                                                                                    \
 	(a)[1] = (b)[2] * (c)[0] - (c)[2] * (b)[0];                                                                                                                                                    \
@@ -142,12 +141,11 @@ static double intersectsTriangle(const double* P0, const double* P1, const doubl
 	return res; // I is in T
 }
 
-
 bool VipFieldOfView::operator==(const VipFieldOfView& fov) const
 {
 	if (fov.name == this->name && memcmp(fov.pupil, this->pupil, sizeof(fov.pupil)) == 0 && memcmp(fov.target, this->target, sizeof(fov.target)) == 0 && fov.view_up == this->view_up &&
 	    fov.rotation == this->rotation && fov.focal == this->focal && fov.horizontal_angle == this->horizontal_angle && fov.vertical_angle == this->vertical_angle && fov.width == this->width &&
-	    fov.height == fov.height && fov.P1 == this->P1 && fov.P2 == this->P2 && fov.K2 == this->K2 && fov.K4 == this->K4 && fov.K6 == this->K6 && fov.time == this->time)
+	    fov.height == this->height && fov.P1 == this->P1 && fov.P2 == this->P2 && fov.K2 == this->K2 && fov.K4 == this->K4 && fov.K6 == this->K6 && fov.time == this->time)
 		return true;
 	else
 		return false;
@@ -814,7 +812,6 @@ bool VipFieldOfView::createLine(const double* pt1, const double* pt2, VipVTKObje
 	return true;
 }
 
-
 #define GD_semiMajorAxis 6378137.000000
 #define GD_TranMercB 6356752.314245
 #define GD_geocentF 0.003352810664
@@ -860,7 +857,7 @@ void geodeticOffsetInv(double refLon, double refLat, double lon, double lat, dou
 		cos2SigmaM = cosSigma - 2 * sinU1 * sinU2 / cosSqAlpha;
 		if (cos2SigmaM != cos2SigmaM) // isNaN
 		{
-			cos2SigmaM = 0; // equatorial line: cosSqAlpha=0 (§6)
+			cos2SigmaM = 0; // equatorial line: cosSqAlpha=0 (ï¿½6)
 		}
 		double C = f / 16 * cosSqAlpha * (4 + f * (4 - 3 * cosSqAlpha));
 		lambdaP = lambda;
@@ -884,11 +881,6 @@ void geodeticOffsetInv(double refLon, double refLat, double lon, double lat, dou
 	yOffset = cos(bearing) * s;
 	xOffset = sin(bearing) * s;
 }
-
-
-
-
-
 
 FieldOfViewPyramid FieldOfViewPyramid::fromFieldOfView(const VipFieldOfView& fov)
 {
@@ -926,7 +918,6 @@ FieldOfViewPyramid FieldOfViewPyramid::fromFieldOfView(const VipFieldOfView& fov
 	view->Delete();
 	return res;
 }
-
 
 void VipFieldOfView::extractZBounds(const VipVTKObjectList& pt, const VipFieldOfView& cam, double& min, double& max)
 {

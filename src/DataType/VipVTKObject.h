@@ -123,7 +123,7 @@ class VIP_DATA_TYPE_EXPORT VipVTKObject
 {
 	friend class VipVTKObjectLocker;
 
-	#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
 	friend size_t qHash(const VipVTKObject& key, size_t seed);
 #else
 	friend size_t qHash(const VipVTKObject& key, size_t seed);
@@ -145,7 +145,7 @@ public:
 	};
 
 	static void SetObjectName(vtkDataObject*, const char*);
-	static const char * GetObjectName(const vtkDataObject*);
+	static const char* GetObjectName(const vtkDataObject*);
 
 	/// @brief Default Ctor
 	VipVTKObject();
@@ -162,7 +162,7 @@ public:
 
 	/// @brief Standard default color for most 3D objects within thermavip
 	static const double* defaultObjectColor();
-	static void setDefaultObjectColor(const double * c);
+	static void setDefaultObjectColor(const double* c);
 
 	/// @brief Clear the object
 	void clear();
@@ -195,6 +195,9 @@ public:
 	/// @brief Returns true is internal vtkDataObject inherits given class.
 	/// Returns false if the internal vtkDataObject is null.
 	bool isA(const char* class_name) const;
+
+	/// @brief Returns a hash representation of this object.
+	size_t hash() const;
 
 	/// @brief Helper function, build a vtkAbstractArray
 	/// @param name array name
@@ -288,7 +291,6 @@ public:
 	/// This function only works for vtkDataSet with the same number of points and cells.
 	bool importAttributes(const VipVTKObject& other);
 
-
 	//
 	// Properties
 	//
@@ -299,8 +301,6 @@ public:
 	void setProperty(const QString& name, const QVariant& value);
 	QVariant takeProperty(const QString& name);
 	void removeProperty(const QString& name);
-
-
 
 	/// @brief Returns the supported file suffixes to save this object
 	QStringList supportedFileSuffix() const;
@@ -345,7 +345,7 @@ public:
 	bool saveToBuffer(QByteArray& str, const QString& format = QString()) const;
 
 	/// @brief Load a file. Supported formats are those defined by vtkFileSuffixes().
-	static VipVTKObject load(const QString& filename, QString * error = nullptr);
+	static VipVTKObject load(const QString& filename, QString* error = nullptr);
 	/// @brief Load a buffered object with given format.
 	static VipVTKObject loadFromBuffer(const QByteArray& str, const QString& format = QString(), QString* error = nullptr);
 	/// @brief Save several VipVTKObject in a folder.
@@ -418,14 +418,14 @@ VIP_DATA_TYPE_EXPORT QStringList commonAttributes(const VipVTKObjectList& lst, V
 
 /// @brief Define qHash for VipVTKObject
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-inline uint qHash(const VipVTKObject& key, uint seed)
+inline uint qHash(const VipVTKObject& key, uint)
 {
-	return qHash(static_cast<void*>(key.d_data.data()), seed);
+	return (uint)key.hash();
 }
 #else
-inline size_t qHash(const VipVTKObject& key, size_t seed)
+inline size_t qHash(const VipVTKObject& key, size_t)
 {
-	return qHash(static_cast<void*>(key.d_data.data()), seed);
+	return key.hash();
 }
 #endif
 
@@ -456,7 +456,7 @@ VipVTKObjectLockerList vipLockVTKObjects(Iter begin, Iter end)
 			}
 		}
 
-		if (res.size() != size)
+		if (res.size() != (size_t)size)
 			vipSleep(1);
 		else
 			break;
@@ -473,6 +473,5 @@ inline VipVTKObjectLockerList vipLockVTKObjects(std::initializer_list<VipVTKObje
 {
 	return vipLockVTKObjects(lst.begin(), lst.end());
 }
-
 
 #endif

@@ -31,7 +31,7 @@
 
 #ifndef VIP_VTK_OBJECT_PROCESSING_H
 #define VIP_VTK_OBJECT_PROCESSING_H
- 
+
 #include "VipVTKObject.h"
 #include "VipProcessingObject.h"
 #include "VipProcessingHelper.h"
@@ -92,11 +92,11 @@ namespace detail
 		void initializeIO()
 		{
 			// Initialize properties with default VTK algorithm properties values
-			if (propertyCount() >= m_get_properties.size()) {
+			if (propertyCount() >= (int)m_get_properties.size()) {
 
 				// Set processing properties
-				for (int i = 0; i < m_get_properties.size(); ++i) {
-					m_get_properties[i](m_algo, this, i);
+				for (size_t i = 0; i < m_get_properties.size(); ++i) {
+					m_get_properties[i](m_algo, this, (int)i);
 				}
 			}
 		}
@@ -137,17 +137,17 @@ namespace detail
 		{
 			VipVTKObjectList tmp(inputs.size());
 
-			for (int i = 0; i < inputs.size(); ++i) {
+			for (qsizetype i = 0; i < inputs.size(); ++i) {
 				tmp[i] = transformInput(inputs[i], i);
 				if (!tmp[i]) {
 					setError("wrong input type");
 					return VipVTKObject();
 				}
-				m_algo->SetInputData(i, tmp[i].data());
+				m_algo->SetInputData((int)i, tmp[i].data());
 			}
 			// Set vtk algorithm properties
-			for (int i = 0; i < m_set_properties.size(); ++i) {
-				m_set_properties[i](m_algo, this, i);
+			for (size_t i = 0; i < m_set_properties.size(); ++i) {
+				m_set_properties[i](m_algo, this, (int)i);
 			}
 			m_algo->Update();
 			if (m_algo->GetOutput())
@@ -156,7 +156,6 @@ namespace detail
 				setError(QString("VTK algorithm (%1) error code: %2").arg(m_algo->GetClassName()).arg(m_algo->GetErrorCode()));
 				return VipVTKObject();
 			}
-				
 		}
 	};
 }
@@ -166,7 +165,7 @@ namespace detail
 	std::pair<std::function<void(algorithm_type*, VipProcessingObject*, int)>, std::function<void(algorithm_type*, VipProcessingObject*, int)>>                                                    \
 	{                                                                                                                                                                                              \
 		[](algorithm_type* vtk_algo, VipProcessingObject* proc, int idx) { proc->propertyAt(idx)->setData(vtk_algo->Get##name()); },                                                           \
-		  [](algorithm_type* vtk_algo, VipProcessingObject* proc, int idx) { vtk_algo->Set##name(proc->propertyAt(idx)->value<decltype(((algorithm_type*)nullptr)->Get##name())>()); }         \
+		  [](algorithm_type* vtk_algo, VipProcessingObject* proc, int idx) { vtk_algo->Set##name(proc->propertyAt(idx)->value<decltype(std::declval<algorithm_type&>().Get##name())>()); }     \
 	}
 
 /// @brief Declare a processing object class based on a vtkAlgorithm
@@ -191,7 +190,7 @@ namespace detail
 	int _init_##name = register_property(_VTK_PROPERTY(name))
 
 #define VTK_CREATE_ALGORITHM(classname, ...)                                                                                                                                                           \
-	Vip##classname()                                                                                                                                                                                    \
+	Vip##classname()                                                                                                                                                                               \
 	  : base_type({ VIP_FOR_EACH_GENERIC(VIP_STRINGIZE, VIP_COMMA, __VA_ARGS__) })
 
 ////////////////////////////////////////////////
@@ -237,7 +236,6 @@ VTK_DECLARE_ALGORITHM(GeometryFilter, VIP_CORE_EXPORT)
 	VTK_DECLARE_PROPERTY(MatchBoundariesIgnoringCellOrder);
 	VTK_DECLARE_PROPERTY(Delegation);
 	VTK_DECLARE_PROPERTY(RemoveGhostInterfaces);
-
 
 public:
 	VTK_CREATE_ALGORITHM(GeometryFilter, vtkDataObject) {}
@@ -298,7 +296,7 @@ VTK_DECLARE_ALGORITHM(TriangleFilter, VIP_CORE_EXPORT)
 	Q_OBJECT
 	Q_CLASSINFO("description", "Convert input polygons and strips to triangles. Based on vtkTriangleFilter class.")
 	Q_CLASSINFO("category", "3D/Polydata")
-	//VTK_DECLARE_PROPERTY(PreservePolys);
+	// VTK_DECLARE_PROPERTY(PreservePolys);
 	VTK_DECLARE_PROPERTY(PassVerts);
 	VTK_DECLARE_PROPERTY(PassLines);
 
@@ -389,7 +387,10 @@ VTK_DECLARE_ALGORITHM(Delaunay3D, VIP_CORE_EXPORT)
 
 public:
 	VTK_CREATE_ALGORITHM(Delaunay3D, vtkPointSet) {}
-	virtual bool acceptInput(int /*index*/, const QVariant& v) const { return v.value<VipVTKObject>().pointSet(); }
+	virtual bool acceptInput(int /*index*/, const QVariant& v) const
+	{
+		return v.value<VipVTKObject>().pointSet();
+	}
 	virtual VipVTKObject transformInput(const VipVTKObject& obj, int) const
 	{
 		VipVTKObject in = obj;
@@ -428,9 +429,8 @@ VTK_DECLARE_ALGORITHM(SmoothPolyDataFilter, VIP_CORE_EXPORT)
 public:
 	VTK_CREATE_ALGORITHM(SmoothPolyDataFilter, vtkPolyData) {}
 };
- 
-VIP_REGISTER_QOBJECT_METATYPE(VipSmoothPolyDataFilter*)
 
+VIP_REGISTER_QOBJECT_METATYPE(VipSmoothPolyDataFilter*)
 
 VTK_DECLARE_ALGORITHM(DataSetTriangleFilter, VIP_CORE_EXPORT)
 {
@@ -461,7 +461,7 @@ public:
 	virtual bool acceptInput(int /*index*/, const QVariant& v) const { return v.value<VipVTKObject>().polyData(); }
 	virtual VipVTKObject applyAlgorithm(const VipVTKObjectList& inputs, qint64 time);
 };
-//VIP_REGISTER_QOBJECT_METATYPE(CosXYZ*)
+// VIP_REGISTER_QOBJECT_METATYPE(CosXYZ*)
 
 /*Apply an affine transform to X,Y and/or Z coordinate*/
 class VIP_CORE_EXPORT VipLinearTransform : public VipVTKObjectProcessing
@@ -503,9 +503,5 @@ public:
 };
 
 VIP_REGISTER_QOBJECT_METATYPE(VipLinearTransform*)
-
-
-
-
 
 #endif

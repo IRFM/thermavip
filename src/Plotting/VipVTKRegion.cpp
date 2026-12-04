@@ -98,7 +98,7 @@ VipVTKRegionObject SelectVisiblePoints::Execute(VipVTKGraphicsView* view, const 
 
 	vtkIdType ptId;
 	int visible;
-	vtkPointData* inPD = input->GetPointData();
+	// vtkPointData* inPD = input->GetPointData();
 	vtkIdType numPts = input->GetNumberOfPoints();
 
 	// Nothing to extract if there are no points in the data set.
@@ -163,18 +163,17 @@ VipVTKRegionObject SelectVisiblePoints::Execute(VipVTKGraphicsView* view, const 
 		cam->DeepCopy(view->renderer()->GetActiveCamera());
 		Renderer->SetActiveCamera(cam);
 	}*/
-	
 
 	float* zPtr = this->Initialize(true);
 
-	vtkIdType progressInterval = numPts / 20 + 1;
+	// vtkIdType progressInterval = numPts / 20 + 1;
 
 	vtkNew<vtkIdList> cellIds;
 	QSet<vtkIdType> cells;
 	QSet<vtkIdType> points;
 	input->GetPointCells(0, cellIds);
 
-//#pragma omp parallel for
+	// #pragma omp parallel for
 	for (ptId = 0; ptId < numPts; ptId++) {
 		// perform conversion
 		double x[4];
@@ -297,7 +296,7 @@ bool SelectVisiblePoints::IsPointOccluded(const double x[3], const float* zPtr)
 			this->Renderer->ViewToDisplay();
 			this->Renderer->GetDisplayPoint(dx);
 		}*/
-		double _dx[3];
+		// double _dx[3];
 		dx[0] = view[0] / view[3];
 		dx[1] = view[1] / view[3];
 		dx[2] = view[2] / view[3];
@@ -453,13 +452,13 @@ VipVTKObject vipBuildRegionObject(const VipVTKRegion& r)
 	return res;
 }
 
-static VipVTKObject getSourceObject(const VipPlotVTKObject* plot)
+/*static VipVTKObject getSourceObject(const VipPlotVTKObject* plot)
 {
 	if (VipDisplayObject* d = plot->property("VipDisplayObject").value<VipDisplayObject*>()) {
 		return d->inputAt(0)->source()->data().value<VipVTKObject>();
 	}
 	return plot->rawData();
-}
+}*/
 
 QVector<QPair<QString, QVariant>> vipBuildRegionAttributes(const VipVTKRegion& r, const QVector<VipVTKObject>& objects)
 {
@@ -719,7 +718,7 @@ void VipVTKRegionProcessing::setRegion(const VipVTKRegion& region)
 	// Disconnect previous region
 	for (const auto& r : d_data->region.regions) {
 		if (r.source)
-			disconnect(r.source.get(), SIGNAL(destroy()), this, SLOT(recompute()));
+			disconnect(r.source.data(), SIGNAL(destroy()), this, SLOT(recompute()));
 	}
 
 	d_data->region = region;
@@ -739,7 +738,7 @@ void VipVTKRegionProcessing::setRegion(const VipVTKRegion& region)
 	int input_count = 0;
 	for (const auto& r : d_data->region.regions) {
 		if (r.source) {
-			connect(r.source.get(), SIGNAL(destroy()), this, SLOT(recompute()), Qt::QueuedConnection);
+			connect(r.source.data(), SIGNAL(destroy()), this, SLOT(recompute()), Qt::QueuedConnection);
 			if (r.source->property("VipDisplayObject").value<VipDisplayObject*>())
 				input_count++;
 		}
@@ -939,9 +938,8 @@ void VipVTKExtractHistogram::apply()
 		if (!region.isEmpty()) {
 			const VipVTKObjectList objects = obj.property("VipVTKObjectList").value<VipVTKObjectList>();
 			names.push_back(region.name);
-			
-			for (qsizetype i = 0; i < region.regions.size(); ++i) 
-			{
+
+			for (qsizetype i = 0; i < region.regions.size(); ++i) {
 				const VipVTKRegionObject& r = region.regions[i];
 				if (!r.source)
 					continue;
@@ -959,7 +957,7 @@ void VipVTKExtractHistogram::apply()
 					ids = &r.completeCellIds;
 				else
 					ids = &r.pointIds;
-				addValues(data,raw, d_data->type, d_data->arrayName, d_data->component, ids->data(), ids->size());
+				addValues(data, raw, d_data->type, d_data->arrayName, d_data->component, ids->data(), ids->size());
 			}
 		}
 		else {
