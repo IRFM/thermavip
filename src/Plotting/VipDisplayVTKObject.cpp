@@ -762,6 +762,8 @@ void VipDisplayVTKObject::displayData(const VipAnyDataList& lst)
 						m_object = ptr.data();
 						m_modified = ptr.data()->GetMTime();
 						it->setData(data.data());
+						if (ptr.dataName().isEmpty())
+							ptr.setDataName(data.name());
 						formatItem(it, data);
 					}
 				}

@@ -120,7 +120,6 @@ QString vipGetPythonScriptsDirectory()
 	return path;
 }
 
-
 static VipPyObject importPyQtOrPySide()
 {
 	static VipPyObject qt;
@@ -216,7 +215,13 @@ VipAnyData vipAnyDataFromPython(const VipPyObject& obj, VipProcessingObject* sou
 	}
 	ret.setData(obj.getMember("data").toVariant());
 	ret.setTime(obj.getMember("time").toVariant().toLongLong());
-	ret.setAttributes(obj.getMember("attributes").toVariant().value<QVariantMap>());
+
+	const auto attrs = obj.getMember("attributes").toVariant().value<QVariantMap>();
+	for (auto it = attrs.begin(); it != attrs.end(); ++it) {
+		vip_debug("%s %s\n", it.key().toLatin1().data(), it.value().toString().toLatin1().data());
+	}
+
+	ret.setAttributes(attrs);
 	return ret;
 }
 
@@ -325,7 +330,7 @@ static void* vipPointVectorToPython(const VipPointVector& obj)
 		_x[i] = obj[i].x();
 		_y[i] = obj[i].y();
 	}
-	auto * ret = pyPointVectorType().callMember("__call__", QVariantList() << vipToVariant(VipNDArray(x)) << vipToVariant(VipNDArray(y))).release();
+	auto* ret = pyPointVectorType().callMember("__call__", QVariantList() << vipToVariant(VipNDArray(x)) << vipToVariant(VipNDArray(y))).release();
 	if (!ret) {
 		vip_debug("%s\n", VipPyError(compute_error_t{}).toString().toLatin1().data());
 	}
@@ -359,7 +364,6 @@ static QStringList listPyDir(const QString& dir)
 	}
 	return res;
 }
-
 
 // tells if PyFinalize() has been called
 static bool __python_closed = false;
@@ -1915,6 +1919,19 @@ public:
 			}
 		}
 
+		// Add potential python-xx/site-packages from installation path (like VTK built with Python wrapper)
+		auto dir = QFileInfo(vipAppCanonicalPath()).dir();
+		auto dirs = dir.entryInfoList(QStringList(), QDir::NoDotAndDotDot | QDir::Dirs);
+		for (const auto& info : dirs) {
+			auto name = info.fileName();
+			if (name.startsWith("python")) {
+				name = info.canonicalPath() + "/" + name + "/site-packages";
+				if (QFileInfo(name).exists()) {
+					PyRun_SimpleString(("sys.path.append('" + name + "')").toLatin1().data());
+				}
+			}
+		}
+
 		vip_debug("Initialize numpy with python %s...\n", python_path.data());
 		// import and configure numpy
 		import_numpy_internal();
@@ -2073,13 +2090,13 @@ VipGILUnlocker::VipGILUnlocker()
 #if PY_VERSION_HEX >= 0x03130000
 	if (PyThreadState_GetUnchecked())
 #else
-	if( _PyThreadState_UncheckedGet())
+	if (_PyThreadState_UncheckedGet())
 #endif
 		state = (PyEval_SaveThread());
 }
 VipGILUnlocker::~VipGILUnlocker()
 {
-	if(state)
+	if (state)
 		PyEval_RestoreThread((PyThreadState*)state);
 }
 
