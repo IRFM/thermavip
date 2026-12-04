@@ -1615,6 +1615,7 @@ static QVariant execDelayFunction(const T& fun)
 		Event* evt = new Event(alive, result);
 		evt->fun = std::function<QVariant()>(fun);
 		QCoreApplication::instance()->postEvent(object(), evt);
+
 		QPointer<VipPyLocal> loc = VipPyLocal::instance(vipPyThreadId());
 		while (*alive) {
 			if (loc) {
@@ -1623,6 +1624,8 @@ static QVariant execDelayFunction(const T& fun)
 					return QVariant::fromValue(VipErrorData("STOP signal received"));
 				}
 			}
+			else
+				vipSleep(1);
 		}
 		return *result;
 	}
@@ -1649,7 +1652,7 @@ static PyObject* callRegisteredFun(PyObject*, PyObject* args, PyObject* kwargs)
 
 	if (obj.mainThread && QThread::currentThread() != QCoreApplication::instance()->thread()) {
 
-		Py_BEGIN_ALLOW_THREADS result = execDelayFunction([&obj, lst, map]() { return callRegisteredFunction(obj, lst, map); });
+		Py_BEGIN_ALLOW_THREADS result = execDelayFunction([&obj, lst, map, name]() { return callRegisteredFunction(obj, lst, map); });
 		Py_END_ALLOW_THREADS
 	}
 	else {

@@ -769,7 +769,9 @@ static QVariant display(const QVariantList& lst, const QVariantMap& kwargs) // c
 		// Open anywhere
 		vipGetMainWindow()->openPlayers(AbstractPlayerList() << new_player);
 	}
-	return playerId(new_player);
+
+	int ret = playerId(new_player);
+	return ret;
 }
 
 static QVariant make_progress(const QVariantList& lst, const QVariantMap& kwargs)
