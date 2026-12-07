@@ -40,9 +40,7 @@
 #include <climits>
 #include <type_traits>
 #include <utility>
-#include <iostream>
 
-#include <QDebug>
 #include <QPicture>
 #include <qapplication.h>
 #include <qboxlayout.h>
@@ -1745,7 +1743,8 @@ public:
 		{
 			// Create the opengl context
 			QOpenGLContext thread_context;
-			thread_context.setFormat(window.load()->requestedFormat());
+			const QSurfaceFormat requestedFormat = window.load()->requestedFormat();
+			thread_context.setFormat(requestedFormat);
 			if (!thread_context.create()) {
 				qWarning("QOpenGLContext::create() returned false");
 				glerror.store(CreateFailed);
@@ -1756,7 +1755,8 @@ public:
 			bool first = true;
 			QSize surface_size;
 
-			std::unique_ptr<QOpenGLFramebufferObject> frame;
+			const int requestedSamples = requestedFormat.samples();
+			std::unique_ptr<QOpenGLFramebufferObject> screenFbo;
 
 			while (OpenGLWindow* v = window.load(std::memory_order_relaxed)) {
 
@@ -1783,7 +1783,8 @@ public:
 
 					const bool offscreenRendering = clip.capture;
 
-					bool has_current_context = false;
+					std::unique_ptr<QOpenGLFramebufferObject> captureFbo;
+					bool drewToScreenFbo = false;
 
 					std::unique_lock<QMutex> guard(v->surfaceEvent, std::defer_lock);
 					if (!offscreenRendering) {
@@ -1795,55 +1796,58 @@ public:
 						}
 					}
 
-					if (offscreenRendering) {
-						// Offscreen drawing
-						if ((has_current_context = thread_context.makeCurrent(&surface))) {
+					if (offscreenRendering)
+						bufferImage = QImage();
 
-							QOpenGLFramebufferObjectFormat format;
-							format.setSamples(surface.format().samples());
-							format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-							frame.reset(new QOpenGLFramebufferObject(clip.pixels, format));
-							frame->setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-							if (frame)
-								has_current_context = frame->bind();
-						}
-					}
-					else {
-						if ((has_current_context = thread_context.makeCurrent(v))) {
-							if ((!frame || frame->size() != clip.pixels) && !clip.pixels.isEmpty()) {
-								QOpenGLFramebufferObjectFormat format;
-								format.setSamples(surface.format().samples());
-								format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-								frame.reset(new QOpenGLFramebufferObject(clip.pixels, format));
-								frame->setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-								has_current_context = frame->bind();
-							}
-						}
-					}
-
-					if (!has_current_context) {
-						qWarning("QOpenGLContext: cannot set current context or cannot bind QOpenGLFramebufferObjectFormat");
-						glerror.store(MakeCurrentFailed);
-						frame.reset();
-						if (QOpenGLContext::currentContext() == &thread_context)
-							thread_context.doneCurrent();
+					if (clip.pixels.isEmpty()) {
 						if (guard.owns_lock())
 							guard.unlock();
 						purgeCommands(cmd);
 						goto publish;
 					}
 
-					{
-						// TEST
-						if (!offscreenRendering && !clip.pixels.isEmpty() && QOpenGLFramebufferObject::hasOpenGLFramebufferBlit()) {
-							/*QOpenGLFramebufferObjectFormat fmt;
-							fmt.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-							fmt.setSamples(4);
+					QSurface* target = offscreenRendering ? static_cast<QSurface*>(&surface) : static_cast<QSurface*>(v);
+					if (!thread_context.makeCurrent(target)) {
+						qWarning("Cannot make the rendering context current");
+						glerror.store(MakeCurrentFailed);
+						if (guard.owns_lock())
+							guard.unlock();
+						purgeCommands(cmd);
+						goto publish;
+					}
 
-							frame.reset(new QOpenGLFramebufferObject(clip.pixels, fmt));*/
-							if (!frame || !frame->isValid() || !frame->bind()) {
-								frame.reset();
-								QOpenGLFramebufferObject::bindDefault();
+					QOpenGLFramebufferObjectFormat format;
+					format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
+					if (offscreenRendering) {
+						if (requestedSamples > 1 && QOpenGLFramebufferObject::hasOpenGLFramebufferBlit())
+							format.setSamples(requestedSamples);
+						captureFbo.reset(new QOpenGLFramebufferObject(clip.pixels, format));
+						if (!captureFbo->isValid() && format.samples() > 0) {
+							format.setSamples(0);
+							captureFbo.reset(new QOpenGLFramebufferObject(clip.pixels, format));
+						}
+						if (!captureFbo->isValid() || !captureFbo->bind()) {
+							qWarning("Cannot bind the capture framebuffer");
+							glerror.store(MakeCurrentFailed);
+							captureFbo.reset();
+							thread_context.doneCurrent();
+							purgeCommands(cmd);
+							goto publish;
+						}
+					}
+					else {
+						QOpenGLFramebufferObject::bindDefault();
+						if (requestedSamples > 1 && QOpenGLFramebufferObject::hasOpenGLFramebufferBlit()) {
+							GLint windowSamples = 0;
+							thread_context.functions()->glGetIntegerv(GL_SAMPLES, &windowSamples);
+							if (windowSamples == 0) {
+								if (!screenFbo || screenFbo->size() != clip.pixels) {
+									format.setSamples(requestedSamples);
+									screenFbo.reset(new QOpenGLFramebufferObject(clip.pixels, format));
+								}
+								drewToScreenFbo = screenFbo->isValid() && screenFbo->format().samples() > 1 && screenFbo->bind();
+								if (!drewToScreenFbo)
+									QOpenGLFramebufferObject::bindDefault();
 							}
 						}
 					}
@@ -1863,7 +1867,7 @@ public:
 						else {
 							qWarning("QOpenGLContext::functions() returned null");
 							glerror.store(FunctionsFailed);
-							frame.reset();
+							captureFbo.reset();
 							thread_context.doneCurrent();
 							if (guard.owns_lock())
 								guard.unlock();
@@ -1904,7 +1908,7 @@ public:
 									if (!offscreenRendering && v->surfaceTeardownRequested.load(std::memory_order_acquire)) {
 										glerror.store(WindowDestroyed);
 										p.end();
-										frame.reset();
+										screenFbo.reset();
 										thread_context.doneCurrent();
 										guard.unlock();
 										purgeCommands(cmd);
@@ -1927,7 +1931,7 @@ public:
 						else {
 							qWarning("QPainter::begin() failed");
 							glerror.store(PainterBeginFailed);
-							frame.reset();
+							captureFbo.reset();
 							thread_context.doneCurrent();
 							if (guard.owns_lock())
 								guard.unlock();
@@ -1936,24 +1940,17 @@ public:
 						}
 					}
 
-					// Swap buffers
 					if (offscreenRendering) {
-						if (frame) {
-							frame->release();
-							thread_context.swapBuffers(&surface);
-							bufferImage = frame->toImage();
-							bufferImage.setDevicePixelRatio(clip.dpr);
-							frame.reset();
-						}
+						bufferImage = captureFbo->toImage();
+						bufferImage.setDevicePixelRatio(clip.dpr);
+						captureFbo.reset();
 					}
 					else {
-						// TEST
-						if (frame) {
+						if (drewToScreenFbo) {
 							const QRect pixels(QPoint(0, 0), clip.pixels);
-							frame->release();
+							screenFbo->release();
 							thread_context.functions()->glDisable(GL_SCISSOR_TEST);
-							QOpenGLFramebufferObject::blitFramebuffer(nullptr, pixels, frame.get(), pixels, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-							frame.reset();
+							QOpenGLFramebufferObject::blitFramebuffer(nullptr, pixels, screenFbo.get(), pixels, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 						}
 						thread_context.swapBuffers(v);
 					}
@@ -1964,6 +1961,10 @@ public:
 			publish:
 				completedFrameId.store(clip.frameId, std::memory_order_release);
 				cond.notify_one();
+			}
+			if (screenFbo && thread_context.makeCurrent(&surface)) {
+				screenFbo.reset();
+				thread_context.doneCurrent();
 			}
 			context.store(nullptr);
 		}
@@ -2169,7 +2170,7 @@ void QThreadOpenGLWidget::init(bool show_widget)
 	// have issues with QWidget::render().
 	d_data->widget->setAttribute(Qt::WA_NoSystemBackground);
 	d_data->widget->setAttribute(Qt::WA_TranslucentBackground);
-	// d_data->widget->setAttribute(Qt::WA_PaintOnScreen);//TEST
+	// WA_PaintOnScreen here would hide the viewport paint region on X11.
 	d_data->widget->setAttribute(Qt::WA_TransparentForMouseEvents);
 
 	d_data->window->maximumPaintTime = d_data->maximumPaintTime;
