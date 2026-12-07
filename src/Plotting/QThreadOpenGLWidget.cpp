@@ -1795,29 +1795,31 @@ public:
 						}
 					}
 
-					if ((!frame || frame->size() != clip.pixels) && !clip.pixels.isEmpty()) {
-						QOpenGLFramebufferObjectFormat format;
-						format.setSamples(surface.format().samples());
-						format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-						frame.reset(new QOpenGLFramebufferObject(clip.pixels, format));
-						frame->setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
-					}
-
 					if (offscreenRendering) {
 						// Offscreen drawing
 						if ((has_current_context = thread_context.makeCurrent(&surface))) {
 
-							/*QOpenGLFramebufferObjectFormat format;
+							QOpenGLFramebufferObjectFormat format;
 							format.setSamples(surface.format().samples());
 							format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
 							frame.reset(new QOpenGLFramebufferObject(clip.pixels, format));
-							frame->setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);*/
+							frame->setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
 							if (frame)
 								has_current_context = frame->bind();
 						}
 					}
-					else
-						has_current_context = thread_context.makeCurrent(v);
+					else {
+						if ((has_current_context = thread_context.makeCurrent(v))) {
+							if ((!frame || frame->size() != clip.pixels) && !clip.pixels.isEmpty()) {
+								QOpenGLFramebufferObjectFormat format;
+								format.setSamples(surface.format().samples());
+								format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
+								frame.reset(new QOpenGLFramebufferObject(clip.pixels, format));
+								frame->setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
+								has_current_context = frame->bind();
+							}
+						}
+					}
 
 					if (!has_current_context) {
 						qWarning("QOpenGLContext: cannot set current context or cannot bind QOpenGLFramebufferObjectFormat");
