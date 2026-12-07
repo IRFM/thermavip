@@ -394,4 +394,4 @@ The following links point to the source used for this guide, on `audit-remediati
 | [StyleSheet](../src/Examples/Plotting/StyleSheet/main.cpp) | Themes for curves, bars, pies, histograms and images. |
 | [StreamingCurvePipeline](../src/Examples/Gui/StreamingCurvePipeline/main.cpp) | A VipCore generator and several display processings connected to one plot. |
 | [VTK view](../src/Plotting/VipVTKGraphicsView.h), [VTK plot and display items](../src/Plotting/VipDisplayVTKObject.h) | The public interfaces for rendering and inspecting 3D objects. |
-| [Original plotting guide](../docs/plotting.md) | The overview on which this chapter is based. |
+

@@ -60,4 +60,4 @@ The two switches are independent. `--debug` enables terminal traces for an alrea
 
 ## Source reference
 
-Thermavip `audit-remediation`, revision `81363ac72c` · [Logging macros](../src/Logging/VipLogging.h) · [Terminal trace macro](../src/VipConfig.h) · [Existing logging guide and console screenshot](../docs/logging.md)
+Thermavip [Logging macros](../src/Logging/VipLogging.h) · [Terminal trace macro](../src/VipConfig.h)
