@@ -1,603 +1,543 @@
-
 # Core library
 
-The *Core* library defines the central concepts used within Thermavip application:
+The *VipCore* library defines how Thermavip plugins exchange data, perform calculations, read devices and save their state. The same processing can run inside Thermavip or in a separate Qt application. For example, a temperature conversion can be tested by giving it one value and calling `update()`. Connected to a camera, it can perform the same calculation whenever a new frame arrives.
 
--	XML/Binary archiving,
--	Access to configuration files/directories,
--	Plugin mechanism,
--	Most importantly, an **Asynchronous Agents Library based on dataflow** used to define complex processing pipelines
+The main entry points are listed below. The processing example in [Using VipProcessingObject](#using-vipprocessingobject) and the device example in [Writing a temporal reader](#writing-a-temporal-reader) can be used together.
 
-The *Core* library can be used outside of Thermavip application, like any other library. It depends on VipLogging, VipDataType, QtCore, QtGui, QtXml and QtNetwork.
-
+| Topic | Main types | Public header |
+| --- | --- | --- |
+| Save settings, objects and processing graphs | `VipArchive`, `VipBinaryArchive`, XML archives | `VipArchive.h`, `VipXmlArchive.h` |
+| Locate files and load plugins | `VipPluginInterface`, `VipLoadPlugins`, directory helpers | `VipPlugin.h`, `VipEnvironment.h` |
+| Exchange samples and connect processings | `VipAnyData`, `VipProcessingObject`, inputs, outputs and properties | `VipProcessingObject.h` |
+| Read, write and play data | `VipIODevice`, `VipTimeRangeBasedGenerator`, `VipProcessingPool` | `VipIODevice.h` |
+| Describe time windows and transform timestamps | `VipTimeRange`, `VipTimeRangeList`, `VipTimestampingFilter` | `VipTimestamping.h` |
 
 ## Archiving
 
-The library defines the interface `VipArchive` to serialize/deserialize any type of objects, including QObject pointers. Currently, only XML and binary serialization are provided 
-through the classes:
+Within Thermavip, an archive is used to save a session, copy a processing pipeline or store plugin settings. The `VipArchive` interface gives the same read and write operations for each format. The concrete archive determines where the data are stored.
 
--	`VipBinaryArchive`: binary serialization/deserialization using an internal format,
--	`VipXOStringArchive`: XML serialization to buffer,
--	`VipXOfArchive`: XML serialization to file,
--	`VipXIStringArchive`: XML deserialization from buffer,
--	`VipXIfArchive`: XML deserialization from file.
+| Archive | Typical use |
+| --- | --- |
+| `VipXOStringArchive` / `VipXIStringArchive` | Write XML into a `QString` or read XML from a string. Convenient for inspecting an example or testing a serializer. |
+| `VipXOfArchive` / `VipXIfArchive` | Write or read an XML file. These are the file counterparts of the string archives. |
+| `VipBinaryArchive` | Store named entries in Thermavip’s binary format. It can write into a `QByteArray` or operate on a Qt device. |
+| `VipH5Archive` | Store structured data in an HDF5 archive when the SDK includes HDF5 support. See `VipH5Archive.h`. |
 
-Within Thermavip, the serialization mechanism is mainly used to save/restore sessions, and to copy processing pipelines.
+### Writing and reading named values
 
-### Why?
-
-Why another serialization framework? There are already very good existing libraries like for instance boost.serialization. 
-The first basic reason is to avoid introducing another (potentially huge) dependancy to Thermavip.
-The second reason is to have a serialization framework that works nicely with Qt metatype system.
-
-### Archiving QObject inheriting types
-
-Let's consider this example:
+Use `content(name, value)` to write a named value. When reading, pass a writable variable of the expected type. Use `start(name)` and `end()` to group related fields. In XML, put multiple top-level fields under **one root element**. Two sibling elements without an enclosing root cannot be opened as an XML document on this branch.
 
 ```cpp
-// File objects.h
+#include <VipXmlArchive.h>
 
+bool roundTripCalibration()
+{
+    VipXOStringArchive out;
+    if (!out.start("calibration") ||
+        !out.content("gain", 2.0) ||
+        !out.content("unit", QStringLiteral("K")) ||
+        !out.end())
+        return false;
+
+    VipXIStringArchive in(out.toString());
+    double gain = 0.0;
+    QString unit;
+    return in.isOpen() && in.start("calibration") &&
+           in.content("gain", gain) && in.content("unit", unit) &&
+           in.end() && gain == 2.0 && unit == QStringLiteral("K");
+}
+```
+
+The same `content()` calls work with a binary archive. Construct a writer with `VipBinaryArchive out(&bytes, QIODevice::WriteOnly)`, where `bytes` is a `QByteArray`. After the writer goes out of scope, construct the reader with `VipBinaryArchive in(bytes)`. Test an archive operation before using its result. `hasError()` and `errorString()` describe archive errors, and `currentPosition()` identifies the enclosing nodes.
+
+### Archiving QObject-derived types
+
+The archive can serialize a derived object through a base pointer. This requires two registrations with different purposes. `VIP_REGISTER_QOBJECT_METATYPE(T*)` makes the concrete QObject type available to the SDK’s metatype and factory mechanism. `vipRegisterArchiveStreamOperators<T*>()` tells the archive which functions read and write that type’s fields. Define a constructor that can be called without arguments if the factory must recreate the object.
+
+The following header defines a settings object and its archive operators. Add the header to a target with Qt AUTOMOC enabled.
+
+```cpp
 #pragma once
+#include <VipArchive.h>
 
-#include "VipArchive.h"
-
- @brief Base class with an integer attribute
-class BaseClass : public QObject
+class SensorSettings : public QObject
 {
-	Q_OBJECT
-
+    Q_OBJECT
 public:
-	int ivalue;
-
-	BaseClass(int v = 0)
-	  : ivalue(v)
-	{
-	}
+    double gain = 1.0;
 };
-// Register BaseClass to the Qt metatype system as well as the thermavip layer
-VIP_REGISTER_QOBJECT_METATYPE(BaseClass*)
+VIP_REGISTER_QOBJECT_METATYPE(SensorSettings*)
 
-
- @brief Derived class with a double attribute
-class DerivedClass : public BaseClass
+inline VipArchive& operator<<(VipArchive& ar, const SensorSettings* settings)
 {
-	Q_OBJECT
-
-public:
-	double dvalue;
-
-	DerivedClass(int iv = 0, double dv = 0.)
-	  : BaseClass(iv)
-	  , dvalue(dv)
-	{
-	}
-	~DerivedClass() { 
-		bool stop = true;
-	}
-};
-// Register DerivedClass to the Qt metatype system as well as the thermavip layer
-VIP_REGISTER_QOBJECT_METATYPE(DerivedClass*)
-
-
-// define serialization function for both classes
-
-inline VipArchive& operator<<(VipArchive& arch, const BaseClass* o)
-{
-	return arch.content("ivalue", o->ivalue);
-}
-inline VipArchive& operator>>(VipArchive& arch, BaseClass* o)
-{
-	return arch.content("ivalue", o->ivalue);
+    return ar.content("gain", settings->gain);
 }
 
-inline VipArchive& operator<<(VipArchive& arch, const DerivedClass* o)
+inline VipArchive& operator>>(VipArchive& ar, SensorSettings* settings)
 {
-	return arch.content("dvalue", o->dvalue);
+    return ar.content("gain", settings->gain);
 }
-inline VipArchive& operator>>(VipArchive& arch, DerivedClass* o)
-{
-	return arch.content("dvalue", o->dvalue);
-}
-
 ```
+
+Register the operators once, for example in the plugin’s `load()` member, with `vipRegisterArchiveStreamOperators<SensorSettings*>();`. The operator declarations must be visible there. If a derived class adds its own fields, give it its own metatype registration and operators. For a registered QObject hierarchy the archive calls the matching operators in inheritance order, starting with the base class. Each operator handles the fields introduced by its own class.
+
+There are two ways to read an object. Pass a pointer to an existing compatible object to `content()` to restore its fields. Alternatively, `read(name)` returns a `QVariant` holding a pointer to a newly constructed object. In the latter case the caller takes responsibility for the object. For example, after registering the operators above, the following function checks a factory round trip.
 
 ```cpp
-// File main.cpp
+#include "SensorSettings.h"
+#include <VipXmlArchive.h>
+#include <memory>
 
-#include "objects.h"
-
-#include "VipXmlArchive.h"
-
-#include <iostream>
-
- 
-int main(int argc, char** argv)
+bool restoreNewSettings()
 {
-	// register serialization functions
-	vipRegisterArchiveStreamOperators<BaseClass*>();
-	vipRegisterArchiveStreamOperators<DerivedClass*>();
+    SensorSettings original;
+    original.gain = 2.5;
+    QObject* object = &original;
+    VipXOStringArchive out;
+    if (!out.content("sensor", object))
+        return false;
 
-	// Create a DerivedClass object, but manipulate it through a QObject
-	DerivedClass* derived = new DerivedClass(4, 5.6);
-	QObject* object = derived;
-
-	// Create archive to serialize object to XML buffer
-	VipXOStringArchive arch;
-
-	// Serialize a DerivedClass object through a QObject pointer
-	if (!arch.content("Object", object)) {
-		std::cerr << "An error occured while writing to archive!" << std::endl;
-		return -1;
-	}
-	
-	
-	// output the resulting xml content
-	std::cout << arch.toString().toLatin1().data() << std::endl;
-
-
-	// modify object's value to be sure of the result
-	derived->ivalue = 23;
-	derived->dvalue = 45.6;
-
-	// Now read back the XML content
-	VipXIStringArchive iarch(arch.toString());
-	if (!iarch.content("Object", object)) {
-		std::cerr << "An error occured while reading archive!" << std::endl;
-		return -1;
-	}
-
-	// check the result
-	if (derived->ivalue == 4 && derived->dvalue == 5.6) {
-		std::cout << "Read archive success!" << std::endl;
-	}
-
-
-	// now another option: use the builtin factory to read the archive and create a new DerivedClass
-	iarch.open(arch.toString());
-	QVariant var = iarch.read("Object");
-	DerivedClass * derived2 = var.value<DerivedClass*>();
-
-	//check again the result
-	if (derived2->ivalue == 4 && derived2->dvalue == 5.6) {
-		std::cout << "Read archive success (again)!" << std::endl;
-	}
-
-	// we just created a new object, destroy it
-	delete derived2;
-	delete derived;
-
-	return 0;
+    VipXIStringArchive in(out.toString());
+    if (!in.isOpen())
+        return false;
+    std::unique_ptr<SensorSettings> restored(in.read("sensor").value<SensorSettings*>());
+    return restored && restored->gain == original.gain;
 }
 ```
 
-We create 2 classes, `BaseClass` that inherits `QObject` and `DerivedClass` that inherits `BaseClass`. Both classes are visible to Qt metaobject system (Q_OBJECT macro) and thermavip metaobject system (VIP_REGISTER_QOBJECT_METATYPE macro).
-Each class defines its own serialization/deserialization functions registered with `vipRegisterArchiveStreamOperators()` function.
+Value types can also be stored in a `QVariant`. For a custom value type, Qt metatype declaration makes the type identifiable. Its contents still need a supported representation. The archive uses registered archive operators where available and can fall back to Qt stream operators. Test both writing and reading before using a new type in a session.
 
-First thing to notice is that the `DerivedClass` serialization/deserialization functions do not need to call the base class functions, as they will automatically be called by the serialization library.
-When serializing a QObject pointer, all registered serialization functions that support the object metaclass are called, in this case the functions for `BaseClass` (first) and `DerivedClass`.
-Basically, the serialization library scan the object inheritance tree and call all registered functins that belong to this tree.
+### Optional fields and deserialization progress
 
-When deserializing an object, 2 options are possible:
-
--	The archive can be deserialized into an existing object,
--	The archive can read the next object and returns the result as a `QVariant` object.
-
-In the second situation, the archive uses an internal factory to create the right object on the heap and call all related deserialize functions.
-
-### Supported types
-
-The serialization mechanism supports all types that can be stored in a `QVariant` object: all types declared with the Q_DECLARE_METATYPE() macro and all QObject inheriting types registered with VIP_REGISTER_QOBJECT_METATYPE() macro.
-By default, objects are serialized/deserialized using the provided functions registered with `vipRegisterArchiveStreamOperators()`. If no functions are provided, the library will try to use the stream operators from/to `QDataStream`.
-
-### Save/restore state
-
-The VipArchive base class provides a simple way to save/restore its state through the members `VipArchive::save()` and `VipArchive::restore()`.
-This provides a simple way to handle non present content in an archive when reading it:
+When a plugin adds a setting, earlier sessions may lack that field. Save the reader’s position before trying an optional read. On success, discard the checkpoint and keep the new position. On failure, restore the checkpoint and use the old default. Use this pattern for fields whose absence is expected. Fail the read when a required field is missing.
 
 ```cpp
-
-VipXIfArchive arch("my_xml_file.xml");
-
-// ... Start reading the archive
-
-// Save current state as we are going to read a value that might not be present 
-arch.save();
-
-int a_value=0;
-if(!arch.content("a_value",a_value) {
-	// we failed to read "a_value", restore to previous state and keep reading
-	arch.restore();
+// Inside the reader, after entering the settings node.
+double offset = 0.0;
+ar.save();
+if (ar.content("offset", offset)) {
+    ar.discardSave();
+} else {
+    ar.restore();
+    offset = 0.0;
 }
-
-// ... keep reading the archive
 ```
 
-### Deserialization progress
+`VipArchive::save()` records a cursor and archive state in memory. To write settings to disk, use a file archive. For a large read, connect `VipArchive::rangeUpdated`, `valueUpdated` and `textUpdated` to `VipProgress::setRange`, `setValue` and `setText` before opening the input. Progress reporting depends on the archive or serializer emitting these signals. A plugin performing its own long operation can construct a `VipProgress`, update it after each chunk and check `canceled()` if it enables cancellation with `setCancelable(true)`.
 
-The `VipArchive` class provides the following signals:
+## Access to configuration files and directories
 
-```cpp
-void rangeUpdated(double min, double max);
-void valueUpdated(double value);
-void textUpdated(const QString& text);
-```
+The functions in `VipEnvironment.h` locate files relative to the application or the current user. Use them instead of assuming that the working directory is the Thermavip installation. In a separate executable the application directory and Qt application identity belong to that executable.
 
-The signal `rangeUpdated()` is emitted when opening the archive, and `valueUpdated()/textUpdated()` are emitted during the deserialization process.
-These signals provide a simple way to follow the deserialization process for huge archives in order, for instance, to display a progress bar.
-Within Thermavip, the progress bar will be automatically displayed if connecting these signals to the corresponding slots of a `VipProgress` object.
+| Function | Location in this implementation |
+| --- | --- |
+| `vipGetDataDirectory()` | Persistent Thermavip data for the current user. A suitable base for a plugin’s own settings directory. |
+| `vipGetTempDirectory()` | Thermavip subdirectory of the platform temporary directory. A plugin can remove its temporary files when it finishes. |
+| `vipGetLogDirectory()`, `vipGetLogPluginsDirectory()` | The user data directory’s `Log/` and `Log/Plugins/` directories. |
+| `vipGetPerspectiveDirectory()`, `vipGetUserPerspectiveDirectory()` | Both functions currently resolve to `Perspectives/` under the user data directory. |
+| `vipGetPluginsDirectory()` | `VipPlugins/` beside the application executable. |
+| `vipGetUserPluginsDirectory()` | `VipPlugins/` under the user data directory. This helper returns the path. Create the directory if your code needs to write into it. |
 
-This is automatically done when loading a session file (or the previous session) from Thermavip application.
-
-## Access to configuration files/directories
-
-*Core* library gives access to thermavip configuration files and directories through the following functions:
-
--	`vipGetDataDirectory()`: Returns the data directory path, used to store persistent informations per user
--	`vipGetTempDirectory()`: Returns the temporary directory path, used to store data that should not remains when exiting from the executable
--	`vipGetLogDirectory()`: Returns the log directory. It is located inside the data directory and stores all log files for the SDK and the plugins.
--	`vipGetPerspectiveDirectory()`: Returns the global perspective directory. It is located next to the executable and stores all global perspectives.
--	`vipGetPluginsDirectory()`: Returns the plugins directory. It is located next to the executable and stores the plugins (dynamic libraries and possible configuration files).
-
-If you intend to use the *Core* library without thermavip executable, these functions should not be used.
+For a plugin-specific INI file, for example, use `QSettings settings(QDir(vipGetDataDirectory()).filePath("SensorTools.ini"), QSettings::IniFormat);`. Session-dependent settings can instead be included in the plugin or processing archive so that each saved session carries its own values.
 
 ## Plugins
 
-The *Core* library provides the base class `VipPluginInterface` used to create custom plugins for the thermavip application.
-This interface has no use if the Core library is used as a 3rd party library in another application.
-
-Thermavip plugins are standard shared libraires extending the behavior of the program based on Thermavip SDK, and are based on Qt [plugin mechanism](https://doc.qt.io/qt-6/plugins-howto.html).
-Usually, thermavip plugins are located in the folder *VipPlugins* next to the thermavip executable. Use `vipGetPluginsDirectory()` get the full plugins directory path.
-Plugins are loaded at runtime from the thermavip main() function. By default, all shared libraries located inside the plugins directory are loaded.
-You can specify which plugins are loaded and the load order using a `Plugins.ini` file in the plugins directory. Example of `Plugins.ini`:
-
-```ini
-[Default]
-
-plugin/1/name = Ffmpeg
-plugin/2/name = WEST
-plugin/3/name = Generators
-plugin/4/name = NVF
-plugin/5/name = WEST_DB
-plugin/6/name = ImageProcessing
-```
+A C++ Thermavip plugin is a Qt shared library. One QObject implements `VipPluginInterface` and serves as the entry point. The plugin may supply several processing classes, readers and writers through that one interface.
 
 ### Minimal plugin
 
-To create a thermavip plugin, you must create a new cmake project with a similar content:
+The following example uses the installed Thermavip CMake package. Use a Qt installation and compiler compatible with the Thermavip application that will load the library. The loader also compares the major and minor SDK version returned by `vipVersion()` with the application version. `pluginVersion()` is the plugin’s own release number.
 
 ```cmake
-
 cmake_minimum_required(VERSION 3.16)
-project(SimplePlugin VERSION 1.0 LANGUAGES C CXX)
+project(SensorTools LANGUAGES CXX)
 
-set(CMAKE_INCLUDE_CURRENT_DIR ON)
-
-# Set up AUTOMOC and some sensible defaults for runtime execution
-# When using Qt 6.3, you can replace the code block below with
-# qt_standard_project_setup()
+find_package(thermavip CONFIG REQUIRED)
 set(CMAKE_AUTOMOC ON)
 
-include(GNUInstallDirs)
-
-# Create a shared library
-add_library(SimplePlugin SHARED
-    plugin.cpp plugin.h
-)
-
-# Find Qt
-find_package(QT NAMES Qt5 Qt6 REQUIRED )
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets OpenGL Core Gui Xml Network Sql PrintSupport Svg)
-set(QT_LIBS Qt::Core
-    Qt::Gui
-    Qt::Network
-	Qt::Widgets
-	Qt::OpenGL
-	Qt::PrintSupport
-    Qt::Xml
-	Qt::Sql
-	Qt::Svg
-	)
-	
-# Link Qt libraries
-target_link_libraries(SimplePlugin PRIVATE ${QT_LIBS})
-
-# Find thermavip
-find_package(thermavip REQUIRED )
-
-# Add thermavip include directories
-target_include_directories(SimplePlugin PRIVATE ${THERMAVIP_INCLUDE_DIRS} )
-# Add thermavip library directory
-target_link_directories(SimplePlugin PRIVATE ${THERMAVIP_LIB_DIR} )
-# Link with thermavip SDK
-target_link_libraries(SimplePlugin PRIVATE ${THERMAVIP_LIBRARIES})
-
-# Install plugin
-install(TARGETS SimplePlugin
-	LIBRARY DESTINATION "${THERMAVIP_PLUGIN_DIR}"
-    RUNTIME DESTINATION "${THERMAVIP_PLUGIN_DIR}"
-)
-
+add_library(SensorTools SHARED SensorPlugin.h SensorPlugin.cpp)
+target_compile_features(SensorTools PRIVATE cxx_std_17)
+target_include_directories(SensorTools PRIVATE ${THERMAVIP_INCLUDE_DIRS})
+target_link_libraries(SensorTools PRIVATE VipCore VipDataType VipLogging
+                                         ${THERMAVIP_QT_LIBRARIES_NO_GUI})
+install(TARGETS SensorTools
+        LIBRARY DESTINATION "${THERMAVIP_PLUGIN_DIR}"
+        RUNTIME DESTINATION "${THERMAVIP_PLUGIN_DIR}")
 ```
 
-And then for the plugin code itself:
+Use the following declaration in `SensorPlugin.h`. `Q_PLUGIN_METADATA` exports the Qt plugin entry. `Q_INTERFACES` allows the loader to obtain the `VipPluginInterface` from the plugin QObject.
 
-*plugin.h*
 ```cpp
 #pragma once
+#include <VipPlugin.h>
 
-#include "VipPlugin.h"
-
-/// @brief Minimal plugin interface
-class SimpleInterface : public QObject, public VipPluginInterface
+class SensorPlugin : public QObject, public VipPluginInterface
 {
-	Q_OBJECT
-	Q_PLUGIN_METADATA(IID "SimpleInterface")
-	Q_INTERFACES(VipPluginInterface)
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID PluginInterface_iid)
+    Q_INTERFACES(VipPluginInterface)
 public:
-
-	virtual LoadResult load();
-	virtual QByteArray pluginVersion() { return "1.0.0"; }
-	virtual void unload() {}
-	virtual QString author() { return "Victor Moncada(victor.moncada@cea.fr)"; }
-	virtual QString description() { return "Test plugin"; }
-	virtual QString link() { return QString(); }
-	virtual bool hasExtraCommands() { return true; }
-	virtual void save(VipArchive &) {}
-	virtual void restore(VipArchive &) {}
-
+    LoadResult load() override;
+    QString author() override { return QStringLiteral("Sensor group"); }
+    QString description() override { return QStringLiteral("Sensor calibration tools"); }
+    QString link() override { return {}; }
+    QByteArray pluginVersion() override { return "1.0.0"; }
 };
-
 ```
 
-*plugin.cpp*
 ```cpp
-#include "plugin.h"
+// SensorPlugin.cpp
+#include "SensorPlugin.h"
 
-SimpleInterface::LoadResult SimpleInterface::load()
+VipPluginInterface::LoadResult SensorPlugin::load()
 {
-	return Success;
+    // Register plugin-specific archive operators and extensions here.
+    return Success;
 }
-
 ```
 
-A plugin must extend the `VipPluginInterface` class and reimplement at least the members `load()`, `author()`, `description()` and `link()`. 
-A plugin can do basically anything: manage a new input/output file format (using VipIODevice class), create new processings (see next section),
-add new widgets to the main Thermavip interface, add new content to players... You can check the [Ffmpeg](../src/Plugins/Ffmpeg) plugin for a complete example of plugin doing (almost) all that.
+`load()`, `author()`, `description()` and `link()` are required. Use `unload()` to stop plugin-owned activities and release resources. Optional `save(VipArchive&)` and `restore(VipArchive&)` hooks store plugin-wide session state. Store the settings of an individual processing on that processing. Two instances may use different settings in the same session.
 
+### Discovery and load order
 
-## Asynchronous Agent library
+At startup Thermavip looks for a user `Plugins.ini` first and otherwise uses the one in the installation plugin directory. If there are no configured categories, the application enumerates the installation and user plugin folders. If categories exist, it uses the entries of the selected section in order. The default section is `Default`.
 
-The main feature of the *Core* library is the **Asynchronous Agents Library** based on dataflow, which is used to define complex processing pipelines.
+```ini
+[Default]
+plugin/1/name = SensorTools
+plugin/2/name = ImageProcessing
+```
 
-Within thermavip, an **Agent** (or processing) is a class inheriting `VipProcessingObject` and defining any number of inputs, outputs and properties.
-Each output can be connected to any number of other processing's inputs/properties. Setting a processing output value will dispatch the value to all connected inputs/properties, and triggers the corresponding processing if needed.
+Use the plugin names available in the installation. Keep the entries consecutive. The reader stops at the first missing name. `--plugin-section MySection` selects another section, while `--plugins` accepts an explicit comma-separated list. When resolving a name at startup, the application tries the user location first and then the installation location if needed. `VipLoadPlugins::instance().loadedPluginNames()` reports the loaded names. If a library is present but its processing class cannot be found, check the plugin load result, the processing’s metatype registration and the types it declares as acceptable inputs.
 
-This allows to define complex, data driven, asynchronous processing pipelines working on any kind of data: images, n-d arrays, 1d + time signals, numerical values, histograms, scene models, texts...
+## Asynchronous Agents Library
 
-### Using VipProcessingObject to create new Agents
+Within Thermavip, a **processing** or **agent** is a `VipProcessingObject` with inputs, outputs and properties. A connection carries a sample from one processing to another. A processing that multiplies a measurement by a gain needs one input for the measurement, one property for the gain and one output for the result. The same class can run synchronously in a file conversion or asynchronously during acquisition.
 
-When subclassing `VipProcessingObject`, you can declare any number of inputs, outputs or properties (see `VipInput`, `VipMultiInput`, `VipOutput`, `VipMultiOutput`, `VipProperty` and `VipMultiProperty` classes for more details). 
-There definition is based on the Qt meta object system through the macro Q_PROPERTY (see example code above). You can define additional information for a `VipProcessingObject` (icon, description, category) using the Qt Q_CLASSINFO macro. 
-You can also provide a description for all inputs/outputs/properties using the Q_CLASSINFO macro.
+### Data exchanged between processings
 
-To retrieve a processing input, use `VipProcessingObject::inputAt()` or `VipProcessingObject::inputName()`. To retrieve a property, use `VipProcessingObject::propertyAt()` or
-`VipProcessingObject::propertyName()`. To retrieve an output or set an output data, use  `VipProcessingObject::outputAt()` or `VipProcessingObject::outputName()`.
+A `VipAnyData` contains a payload stored as a `QVariant`, a `qint64` timestamp, a source identifier and a `QVariantMap` of attributes. A timestamp is expressed in nanoseconds. `VipInvalidTime` represents an unspecified time. Zero can be a valid time, for example at the beginning of a recording. The payload can be a scalar, a `VipNDArray`, a `VipPointVector`, a histogram, a scene model or another supported Qt metatype.
 
-The processing itself is done in the reimplementation of the `VipProcessingObject::apply()` member. The processing is applied using the function `VipProcessingObject::update()`.
-The processing will only be applied if at least one or all the inputs are new, depending on the schedule strategy.
+Use `sample.data()` for the underlying variant and `sample.value<T>()` when the expected type is known. `Name`, `XUnit`, `YUnit` and `ZUnit` are common attributes. An image can use `ZUnit` for the quantity shown on its color scale. The source identifier normally refers to the producing object in the current process.
 
-Processings exchange data using the `VipAnyData` class which basically stores a QVariant (the data itself), a timestamp and additional attributes on the form of a `QVariantMap`.
+Within `apply()`, `create(payload, initialAttributes)` prepares an output sample with the processing as its source and merges its attributes. It initially uses the processing time, usually obtained from the parent pool. For an operation on one acquired sample, copy the **input timestamp** explicitly. Otherwise a delayed asynchronous calculation can label an older measurement with the pool’s current time. Update units when the calculation changes the measured quantity.
 
-Basic usage:
+### Using VipProcessingObject
+
+Declare the ports with `VIP_IO` inside a QObject class and implement `apply()`. The Qt class information gives Thermavip a description, category and optional icon. A `Q_CLASSINFO` entry named after a port describes that port. The following processing preserves the time and attributes of its input.
 
 ```cpp
+// SensorGain.h
+#pragma once
+#include <VipProcessingObject.h>
 
-class FactorMultiplication : public VipProcessingObject
+class SensorGain : public VipProcessingObject
 {
-	Q_OBJECT
-	VIP_IO(VipInput input_value) 	//define the input of name 'input_value'
-	VIP_IO(VipOutput output_value) 	//define the output of name 'output_value'
-	VIP_IO(VipProperty factor) 		//define the property of name 'factor'
-
-	// Optional information
-	Q_CLASSINFO("description","Multiply an input numerical value by a factor given as property") //define the description of the processing
-	Q_CLASSINFO("icon","path_to_icon") //define an icon to the processing
-	Q_CLASSINFO("category","Miscellaneous/operation") //define a processing category with a slash separator
-
-	Q_CLASSINFO("input_value","The numerical value that will be multiplied")
-	Q_CLASSINFO("factor","The multiplication factor")
-	Q_CLASSINFO("output_value","The result of the multiplication between the input value and the property factor")
+    Q_OBJECT
+    VIP_IO(VipInput sample)
+    VIP_IO(VipProperty gain)
+    VIP_IO(VipOutput result)
+    Q_CLASSINFO("description", "Multiply a sensor measurement by its gain")
+    Q_CLASSINFO("category", "Sensors/Calibration")
+    Q_CLASSINFO("gain", "Multiplier applied to each measurement")
 
 public:
-	FactorMultiplication(QObject * parent = nullptr)
-	:VipProcessingObject(parent)
-	{
-		//set a default multiplication factor of 1
-		this->propertyAt(0)->setData(1.0);
-	}
+    explicit SensorGain(QObject* parent = nullptr) : VipProcessingObject(parent)
+    {
+        propertyAt(0)->setData(1.0);
+    }
+
+    bool acceptInput(int index, const QVariant& v) const override
+    {
+        return index == 0 && v.canConvert<double>();
+    }
 
 protected:
-	virtual void apply()
-	{
-		//compute the output value
-		double value = inputAt(0)->data().value<double>() * propertyAt(0)->data().value<double>();
-		//set the output value
-		outputAt(0)->setData( create(value) );
-	}
+    void apply() override
+    {
+        const VipAnyData in = inputAt(0)->data();
+        bool sampleOK = false;
+        bool gainOK = false;
+        const double value = in.data().toDouble(&sampleOK);
+        const double factor = propertyAt(0)->data().data().toDouble(&gainOK);
+        if (!sampleOK || !gainOK) {
+            setError(QStringLiteral("Expected a numeric sample and gain"), WrongInput);
+            return;
+        }
+        VipAnyData out = create(QVariant(value * factor), in.attributes());
+        out.setTime(in.time());
+        outputAt(0)->setData(out);
+    }
 };
-
-//use case
-//create 2 FactorMultiplication processing with a multiplication factor of 2 and 3
-FactorMultiplication processing1;
-processing1.propertyAt(0)->setData(2.0);
-
-FactorMultiplication processing2;
-processing2.propertyAt(0)->setData(3.0);
-
-//connect the first processing output to the seconds processing input
-processing1.outputAt(0)->setConnection(processing2.inputAt(0)
-
-//set the input value
-processing1.inputAt(0)->setData(1);
-
-// Since we are not in Asynchronous mode, the result is not computed until we call the update() function.
-// This will recursively call update() for all source processings.
-processing2.update();
-
-//print the result (1*2*3 = 6)
-std::cout<< processing2.outputAt(0)->data().value<double>() << std::endl;
-
+VIP_REGISTER_QOBJECT_METATYPE(SensorGain*)
 ```
 
-In this example, we define the `FactorMultiplication` agent that just multiplies its input value by a constant factor and returns the result.
-The input is expected to be a numerical value of any type and converted to `double`.
+Include the class in the plugin target so Qt processes its `Q_OBJECT` declaration. Registration makes the concrete processing available to the SDK’s type discovery and object factory. `acceptInput()` describes compatibility to callers that search for processings. The conversion check in `apply()` also handles a variant whose type supports conversion but whose actual contents cannot be converted.
 
-Then, 2 FactorMultiplication objects are created and connected. The input value is set to the first processing of the pipeline, and update() is called on the leaf processing.
-This will recursively call update() for all source processings.
+### Connecting and running a synchronous pipeline
 
-This example displays a basic usage of *synchronous* processings: the update() member must be explicitly called to trigger a processing.
+The following example connects two instances. The first multiplies by two and the second by three. Calling `update()` on the second processing asks its upstream processing for an update first.
 
+```cpp
+#include "SensorGain.h"
 
-### Inputs, outputs, properties
+bool checkGainChain()
+{
+    SensorGain first, second;
+    first.propertyAt(0)->setData(2.0);
+    second.propertyAt(0)->setData(3.0);
+    if (!first.outputAt(0)->setConnection(second.inputAt(0)))
+        return false;
 
+    first.inputAt(0)->setData(VipAnyData(QVariant(4.0), 1000000));
+    if (!second.update() || first.hasError() || second.hasError())
+        return false;
+    const VipAnyData result = second.outputAt(0)->data();
+    return result.value<double>() == 24.0 && result.time() == 1000000;
+}
+```
 
-A VipProcessingObject can define any number of inputs (`VipInput`), outputs (`VipOutput`) and properties (`VipProperty`), using Qt Q_PROPERTY macro or the `VIP_IO` one (see example above).
+One output can feed **several inputs or properties**. An ordinary connected input has one upstream output. To combine several independent sources in one processing, declare several inputs or a `VipMultiInput`. QObject parentage controls ownership. Calling `setConnection()` connects the data path and leaves ownership with the caller or the existing parent.
 
-Each processing input can be connected to another processing output using `VipProcessingIO::setConnection()` member.
-An input can be connected to any number of output, but an output can be connected to only one input.
+### Inputs, outputs and properties
 
-Processing inputs ar simply set using `VipProcessingIO::setData()` (see example above). 
-If the processing is asynchronous, this will trigger the processing based on its schedule strategy. If the processing is synchronous, an explicit call to update() is required to apply the processing.
+| Port | What happens when a value arrives | How a processing uses it |
+| --- | --- | --- |
+| `VipInput` | Stores incoming data and may schedule an asynchronous update. | `data()` reads the next available sample. `probe()` inspects it without consuming it. `allData()` retrieves the available batch. |
+| `VipProperty` | Replaces the current setting. An output can also drive the property. | Read it as often as needed. Changing a gain alone does not schedule another calculation. |
+| `VipOutput` | Records the published result and sends it to the connected sinks. | Call `setData()` to publish a sample. Reading the output retrieves its current result. |
+| `VipMultiInput`, `VipMultiOutput`, `VipMultiProperty` | Group a variable number of ports of one kind. | Resize the group before connecting its members. Use the individual members as ordinary ports. |
 
-A property (`VipProperty` object) is similar to a `VipInput` and can be connected to another processing output, but setting a property will never trigger a processing (as opposed to an input). 
-Furtheremore, properties do not use input buffers as opposed to VipInput class.
+Read each input **once per sample** in `apply()`, then take the value, time and attributes from that local `VipAnyData`. Two calls to `data()` on a queued input can read two different samples. `status()` distinguishes an input which has never received data (negative), a previously read value with no new sample (zero), and pending data (positive).
 
-For synchronous processing, calling update() on a leaf processing will recursively update its source processings.
-
+Use `inputAt(i)`, `outputAt(i)` and `propertyAt(i)` for the flattened lists. The indices are separate for each kind of port. The named accessors include `inputName()`, `outputName()` and `propertyName()`. The top-level accessors preserve groups. For example, a processing whose first declaration is a `VipMultiInput` can use `topLevelInputAt(0)->toMultiInput()->resize(2)` before wiring `inputAt(0)` and `inputAt(1)`.
 
 ### Scheduling strategies
 
+The default strategy is `OneInput | NoThread`. A synchronous processing runs when a caller invokes `update()`. Its input keeps the most recently supplied sample. If a producer calls `setData()` three times before a synchronous update, the calculation sees the third sample. Changing the list type to FIFO does not turn a synchronous processing into a recorder.
 
-A `VipProcessingObject` can be either synchronous (default) or asynchronous. Use `VipProcessingObject::setScheduleStrategy()` or `VipProcessingObject::setScheduleStrategies()` to modify the processing scheduling strategy.
+An asynchronous processing attempts to schedule work when an input receives data. The producer can continue while the calculation runs. Use `setScheduleStrategy(flag, on)` to change one flag and `setScheduleStrategies(flags)` to replace the entire combination.
 
-Synchronous processing are not automatically executed and require explicit calls to VipprocessingObject::update(), which will internally call VipProcessingObject::apply() in the calling thread (default) or through the internal task pool if `NoThread` strategy is unset.
+| Flag | Effect in this implementation |
+| --- | --- |
+| `OneInput` | The default readiness rule. At least one input must have a new sample. Normally every input must have received a value at least once. This flag has value zero. To switch back from `AllInputs`, clear `AllInputs`. |
+| `AllInputs` | Every input must have new data. This tests the freshness of each input. Align samples by time in the calculation when the application requires it. |
+| `Asynchronous` | An input change can schedule `apply()` on the processing’s internal worker. With synchronous scheduling, updating a leaf also requests updates from its input sources. |
+| `NoThread` | A synchronous update runs in the calling thread. Clearing the flag sends the work to the worker and the synchronous caller waits for it. |
+| `AcceptEmptyInput` | Relaxes the requirement that every input has received a first sample. The selected freshness rule still applies. Handle missing payloads in `apply()`. |
+| `SkipIfBusy` | Declines an update when the worker already has work pending. Useful when processing every trigger would add latency. |
+| `SkipIfNoInput` | Checks again for new input when a task actually runs. If none remains, the run is skipped and queued work can be cleared. |
 
-Asynchronous processing (using `Asynchronous` flag) are automatically executed in the internal task pool when new input data are set, based on the strategy flags. 
-If the processing execution is not fast enough compared to the pace at which its inputs are set, the input data are buffered in each `VipInput` buffer (`VipDataList` object) and processing executions are scheduled inside the internal task pool. 
-By default, each input uses a `VipFIFOList`, but the buffer type can be set to `VipLIFOList` or `VipLastAvailableList` (no buffering, always use the last data).
+`update(true)` bypasses the normal input-readiness check. The processing must still be enabled, and other scheduling rules can still prevent a calculation. The boolean returned by `update()` indicates whether the update was accepted. Read `hasError()` to find out whether the calculation itself reported an error. For asynchronous work, wait for completion before inspecting the final output.
 
-Each input buffer can have a maximum size based either on a number of inputs or on the size in Bytes of buffered inputs. 
-Use `VipDataList::setMaxListSize()`, `VipDataList::setMaxListMemory()` and `VipDataList::setListLimitType()`
-to control this behavior. Use `VipProcessingManager` to change the behavior of ALL existing input buffers and to ALL future ones.
+### Input buffers and processing time
 
-Currently, `VipProcessingObject` supports the following scheduling flags:
+A live preview usually needs the newest frame. A measurement pipeline may need every sample in acquisition order. Select the input policy while constructing the pipeline, before starting the producer.
 
--	`OneInput`: launch the processing if only one new input data is set (default behavior).
--	`AllInputs`: launch the processing if all input data are new ones.
--	`Asynchronous`: the processing is automatically triggered depending on the schedule strategy (OneInput or AllInputs). Otherwise, you must call the update() function yourself.
--	`SkipIfBusy`: when the processing is triggered, skip the processing if it is currently being performed. Otherwise, it will be performed after the current one finish. Only works in asynchronous mode.
--	`AcceptEmptyInput`: update the processing even if one of the input data is empty.
--	`SkipIfNoInput`: do not call the apply() function if no new input is available. Only works in synchronous mode. The update() function directly call apply() without going through the thread pool. This is the default behavior. This flag is ignored if Asynchronous is set.
--	`NoThread`: default behavior for synchronous processing. VipProcessingObject::apply() is called with the update() member if set. Otherwise, it goes through the internal task pool to ensure that VipProcessingObject::apply() is ALWAYS called from the same thread.
+| Input policy | Behavior during asynchronous acquisition |
+| --- | --- |
+| `VipDataList::FIFO` | Reads the oldest pending sample first. This is the default list type. |
+| `VipDataList::LIFO` | Reads the most recently queued sample first. Older samples can remain pending. |
+| `VipDataList::LastAvailable` | Keeps the latest sample. An incoming frame can replace one which has not yet been processed. |
 
+```cpp
+// Configure an existing SensorGain before starting acquisition.
+gain.inputAt(0)->setListType(VipDataList::FIFO, VipDataList::Number, 128);
+gain.setScheduleStrategy(VipProcessingObject::Asynchronous);
+gain.inputAt(0)->setData(VipAnyData(QVariant(12.0), 2000000));
 
-### Archiving
+// Here the producer has stopped. Wait up to one second for this node.
+const bool finished = gain.wait(false, 1000);
+```
 
+A bounded queue limits memory and latency. It cannot guarantee that every sample survives a producer that remains faster than its consumer. Use `VipDataList::Number` for a sample-count limit or `MemorySize` for a limit based on estimated bytes. They can be combined. Configure an individual input with `setListType()`, a pool with its list-limit setters, or application-wide policy with `VipProcessingManager`. A plugin that only changes its own pipeline can usually set limits locally.
 
-By default, all `VipProcessingObject` can be archived into a `VipArchive` object. This is used within thermavip to build session files, but also for copying VipProcessingObject objects.
+### Errors, completion and thread safety
 
-The default serialization function saves the processing VipProperty data, the connection status, the scheduling strategies, the processing attributes, and most other VipProcessingObject properties.
+A processing reports an expected failure with `setError(message, code)` and returns from `apply()`. Use `WrongInput` for an unsuitable sample or a more specific code where appropriate. The framework clears the previous error before the next calculation. A failed calculation can leave the preceding output visible. Check the error before interpreting that output as a new result.
 
-It is possible to define additional serialization functions for your class using `vipRegisterArchiveStreamOperators()`.
+`error(QObject*, const VipErrorData&)` reports a failure. `processingDone` reports completion of a processing run. Logging for an error code can be controlled with `setLogErrorEnabled()`. To diagnose a slow stage, enable timing with `setComputeTimeStatistics(true)` and inspect `processingTime()` and `processingRate()`. The reported duration is in nanoseconds. The clock used for this measurement on this branch has millisecond resolution.
 
+The framework synchronizes updates, its error state and sample transfer through the ports. A plugin’s own mutable members still need a clear ownership or locking rule. Configure connections, resize multi-ports and finish constructing objects before starting a producer. Use Qt signals to deliver GUI work to the GUI thread. During shutdown, stop the producer and call `wait()` while the derived processing and the data used by `apply()` are still alive. `wait(false, timeoutMs)` waits for the current processing. The default also waits for sources.
 
-### Error handling
+### Reusing and grouping processings
 
+For a short calculation, `vipProcessingFunction` in `VipProcessingFunction.h` can construct a processing from a callable with a concrete signature. Each argument becomes an input. An ordinary return value gives one output, a pair gives two, a tuple gives one per element and a void return gives none. A `VipAnyData` argument provides access to metadata and time. A named, registered processing class is a suitable choice when the application must recreate the operation from an archive.
 
-A processing that must notify an error in the `VipProcessingObject::apply()` reimplementation should use the `VipProcessingObject::setError()` member.
-This will emit the signal `error(QObject*, const VipErrorData&)`, and will print an error message if logging is enabled for the corresponding error code (see `VipProcessingObject::setLogErrorEnabled()`).
+`VipProcessingList` chains processings in order. Add stages with `append()` or `insert()`. Each added stage needs at least one input and one output. `VipProcessingBlock` represents an internal graph as one processing. Parent the children to the block, size its exposed multi-ports and then map external ports with `setInputConnection()`, `setPropertyConnection()` and `setOutputConnection()`. The block runs its internal processings synchronously and owns them.
 
-The error code is reseted before each call to VipProcessingObject::apply().
+Before writing another processing, check the classes already available in Core.
 
+| Task | Examples | Header |
+| --- | --- | --- |
+| Convert or normalize values, maintain running statistics | `VipConvert`, `VipNormalize`, `VipClamp`, `VipRunningAverage`, `VipRunningMedian` | `VipStandardProcessing.h` |
+| Convert a stream of scalar measurements into a curve | `VipNumericValueToPointVector` | `VipStandardProcessing.h` |
+| Combine inputs or apply arithmetic | `VipBaseDataFusion`, `VipNumericOperation` | `VipStandardProcessing.h` |
+| Rotate, mirror, crop, threshold or resize images | `VipRotate90Right`, `VipMirrorH`, `VipImageCrop`, `VipThresholding`, `VipResize` | `VipImageProcessing.h` |
+| Extract a region’s histogram, profile or statistics | `VipExtractHistogram`, `VipExtractPolyline`, `VipExtractStatistics` | `VipExtractStatistics.h` |
 
-### Thread safety
+A VipDataType function calculates a result from values supplied by the caller. A VipCore processing wraps a calculation in a graph with ports, scheduling, timestamps and configuration. For example, use a histogram processing when a video player must recalculate a region’s histogram as frames arrive.
 
+## I/O devices
 
-VipProcessingObject class is NOT thread safe, while all members are reentrant.
+`VipIODevice` extends `VipProcessingObject` with an open mode, device type, path and time interface. A reader publishes data through outputs. A writer consumes inputs. **Device type** describes how the data can be accessed. **Open mode** describes whether this instance reads, writes or does both.
 
-Only a few members are thread safe (mandatory for asynchronous strategy):
+| Device type | Typical data | Main implementation point |
+| --- | --- | --- |
+| `Temporal` | Recorded video, a sampled signal or a computed sequence with known sample times | A reader supplies a time window and implements `readData(time)`. |
+| `Sequential` | A camera or instrument that produces samples as they arrive | Implement `enableStreaming(bool)` to start and stop production. Publish each sample with its acquisition time. |
+| `Resource` | A single image, calibration array or scene | Publish one value. `VipAnyResource` provides a ready-made in-memory source. |
+| `FileHandler` | A file whose format needs a custom opening action | Derive from `VipFileHandler` and implement its path-based open operation. |
 
--	All error related functions: `setError()`, `resetError()`...
--	All introspection functions: `className()`, `description()`, `inputDescription()`, `inputNames()`...
--	All I/O access members: `topLevelInputAt()`, `inputAt()`, `outputAt()` ...
--	Adding/retrieving data from VipInput/VipOutput/VipProperty objects, like `inputAt(0)->setData(my_data)`, `clearInputBuffers()`...
--	Calls to `setEnabled()`, `isEnabled()`, `setVisible()`, `isVisible()`
--	Calls to `update()` and `reset()`
+A subclass of `VipIODevice` implements `supportedModes()`, `deviceType()` and `open()` unless a base class already supplies them. In `open()`, validate the requested mode, prepare the data source and call `setOpenMode(mode)` on success. A file reader can implement `probe(path, firstBytes)` to recognize its format. When the application searches for a reader, `possibleReadDevices()` takes the path and leading bytes into account. `possibleWriteDevices()` helps discover suitable writers.
 
+### Writing a temporal reader
 
-### IO devices
+`VipTimeRangeBasedGenerator` supplies the conversion between sample positions and times. Use `setTimeWindows(start, count, sampling)` for uniformly spaced samples, or `setTimestamps(times)` for a list of acquisition times. A **position** is an integer sample index. A **time** is in nanoseconds. At 10 Hz the period is 100,000,000 ns, so a sequence of three samples starting at zero ends at 200,000,000 ns.
 
+```cpp
+// RampReader.h
+#pragma once
+#include <VipIODevice.h>
 
-Source processings (defining only outputs) and leaf ones (defining only inputs) are called IO devices, and should (most of the time) inherit `VipIODevice`.
+class RampReader : public VipTimeRangeBasedGenerator
+{
+    Q_OBJECT
+    VIP_IO(VipOutput sample)
+public:
+    explicit RampReader(QObject* parent = nullptr)
+        : VipTimeRangeBasedGenerator(parent) {}
 
-`VipIODevice` is a special kind of `VipProcessingObject` providing additional functionalities to handle the generation of data (for instance from a video file).
+    bool open(VipIODevice::OpenModes mode) override
+    {
+        if (mode != VipIODevice::ReadOnly)
+            return false;
+        setTimeWindows(0, 3, 100000000);
+        setOpenMode(mode);
+        return true;
+    }
 
-VipIODevice provides both a common implementation and an abstract interface for devices that support reading and writing of VipAnyData.
-VipIODevice is abstract and can not be instantiated, but it is common to use the interface it defines to provide device-independent I/O features.
+protected:
+    bool readData(qint64 time) override
+    {
+        const qint64 pos = computeTimeToPos(time);
+        if (pos < 0 || pos >= size())
+            return false;
+        VipAnyData sample = create(QVariant(10.0 + double(pos)));
+        sample.setTime(time);
+        outputAt(0)->setData(sample);
+        return true;
+    }
+};
+VIP_REGISTER_QOBJECT_METATYPE(RampReader*)
+```
 
-A VipIODevice can be of 3 types:
-- `VipIODevice::Temporal`: it defines a start and end time, a time window and might have a notion of position. A Temporal devices support both input and output operations.
-- `VipIODevice::Sequential`: input data are generated sequentially. It does not have a notion of time window or position. Sequential devices only support input operations. They are usually suited for streaming operations.
-- `VipIODevice::Resource`: the device holds one unique data. It does not have a notion of time and position at all. Resource devices are suited for non temporal data, like for instance an image file on the drive.
+Call the device’s public `read(time)` function to request a sample. It applies the device’s time handling before calling the protected `readData()`. Use `posToTime()`, `timeToPos()`, `nextTime()`, `previousTime()` and `closestTime()` to navigate a recording. On a temporal device, the framework assigns output samples the device’s public time. This matters when a `VipTimestampingFilter` maps acquisition times onto a different playback timeline.
 
-A read-only VipIODevice should define one or more outputs. A write-only VipIODevice should define one or more inputs.
+### File access, streaming and recording
 
-To open a VipIODevice, you should usually follow these steps:
-- Set all necessary parameters
-- Set the path using `VipIODevice::setPath()` (for instance for file based devices) or set the QIODevice (`VipIODevice::setDevice()`)
-- Call `VipIODevice::open()` with the right open mode (usually `VipIODevice::ReadOnly` or `VipIODevice::WriteOnly`).
+For a file-based reader, set its parameters and path before calling `open(ReadOnly)`. A subclass can use `createDevice()` to obtain a Qt `QIODevice` through the selected `VipMapFileSystem`. This lets the same reader consume bytes from a mapped file system. Code which requires seeking should check that the underlying device supports it. `VipPath` and the file-system interfaces are declared in `VipMapFileSystem.h`. A caller can also supply a Qt device using `setDevice()`. A close override should call `VipIODevice::close()` as documented and release subclass resources.
 
-If the VipIODevice is intended to work on files, you should call `VipIODevice::setPath()` or `VipIODevice::setDevice()` prior to open the VipIODevice.
-If using `VipIODevice::setPath()`, the `VipIODevice::open()` override should call `VipIODevice::createDevice()` to build a suitable QIODevice based on
-the set `VipMapFileSystemPtr` object (if any).
+A sequential device starts or stops acquisition in `enableStreaming()`. Callers use `startStreaming()`, `stopStreaming()` or `setStreamingEnabled()`. Publish a new `VipAnyData` for each acquired sample. Downstream asynchronous inputs then schedule their own processings. Use a temporal reader when a user needs to seek backward in recorded data. A live sequential source has no recorded sequence to seek through.
 
-WriteOnly devices behave like VipProcessingObject: you should reimplement the `VipProcessingObject::apply()` function and call `VipProcessingObject::update()` to write the data (for non Asynchronous processing, otherwise the update() function is called automatically).
+A write-only device consumes samples in `apply()`. Open it for writing before connecting or starting the producer. With synchronous scheduling the caller invokes `update()`. With asynchronous scheduling the input drives the writer. Stop acquisition, wait for pending writes and then close the writer. Built-in examples include `VipTextFileReader`, `VipTextFileWriter`, `VipImageReader`, `VipImageWriter`, `VipCSVReader` and `VipCSVWriter`. `VipArchiveRecorder` and `VipArchiveReader` record and replay data streams. A session archive serves a different purpose. It preserves the processing setup.
 
-ReadOnly, Temporal or Resource devices don't care about the apply() function (that's why an empty implementation of apply() is provided) and must reimplement VipIODevice::readData() instead.
-Sequential devices do not need to reimplement any of these functions. Instead, they must reimplement `VipIODevice::enableStreaming()` to start/stop sending output data.
+## Processing pools and playback
 
+A `VipProcessingPool` groups devices and processings under one QObject parent and coordinates their timelines. A pool with temporal devices can seek and play. A pool can also start and stop sequential devices. Its time window combines the windows of eligible open, enabled temporal readers. This implementation excludes single-sample devices when collecting those windows. A resource such as a calibration image therefore need not extend the duration of a recording.
 
-### Processing pool
+The following example combines the two classes defined above. The pool owns both heap objects. The reader produces 11 at position 1, the processing applies a gain of two, and the final sample keeps the time of 100 ms.
 
+```cpp
+#include "RampReader.h"
+#include "SensorGain.h"
 
-A processing pool (class `VipProcessingPool`) is a VipIODevice without any inputs nor outputs, and is used to control the simultaneous playing of several VipIODevice objects.
+bool checkTimedPipeline()
+{
+    VipProcessingPool pool;
+    auto* reader = new RampReader(&pool);
+    auto* gain = new SensorGain(&pool);
+    reader->setObjectName("ramp");
+    gain->setObjectName("calibration");
+    gain->propertyAt(0)->setData(2.0);
 
-VipProcessingPool should be the parent object of read only VipIODevice objects. VipProcessingPool itself is a VipIODevice which type (Temporal, Sequential or Resource) depends
-on its children VipIODevice. The time window of a VipProcessingPool is the union of its children time windows.
+    if (!reader->open(VipIODevice::ReadOnly) ||
+        !reader->outputAt(0)->setConnection(gain->inputAt(0)))
+        return false;
+    if (!pool.read(100000000) || !gain->update() || gain->hasError())
+        return false;
 
-Calling `VipProcessingPool::nextTime()`, `VipProcessingPool::previousTime()` or `VipProcessingPool::closestTime()` will return the required time taking into account
-all read-only opened child devices.
+    const VipAnyData out = gain->outputAt(0)->data();
+    return out.value<double>() == 22.0 && out.time() == 100000000;
+}
+```
 
-Calling `VipProcessingPool::read()` will read the data at given time for all read-only opened child devices.
+Use `pool.read(time)` or `seek(time)` for a time in nanoseconds, and `seekPos(index)` for a position. `play()` starts playback and `stop()` stops it. `setPlaySpeed()` changes playback speed. An asynchronous consumer can still be working after a read. Wait on that consumer when its result is required. The pool’s own `wait()` stops playback and streaming before it waits for its child processings.
 
-Disabled children VipIODevice objects are excluded from the time related functions of VipProcessingPool.
+### Archiving a pipeline
 
+Parent the devices and processings that belong to a pipeline to the pool. Give them meaningful, distinct object names. A saved connection refers to named objects and ports, so stable names also make the graph easier to inspect.
 
-#### Archiving
+The standard `VipProcessingObject` serializer writes its name, attributes, scheduling flags, enabled and visibility state, port definitions, property data and connection descriptions. A custom class can register additional archive operators for state it introduces. For example, the `SensorGain` multiplier is already a `VipProperty`. It does not need another serializer for that field. A custom reader that stores an acquisition-specific setting outside its declared properties may need one.
 
-If you wish to save/restore the state of a full processing pipeline, you should store it inside a VipProcessingPool object by setting all VipProcessingObject's parents to the pool.
+Archiving the pool writes its serializable direct child processings. During restoration the reader recreates the registered classes, parents them to the new pool, opens readable devices, restores connections and attempts to return to the saved time. The plugin that supplies a custom class must be loaded when the graph is restored. Check that external input files and device settings are still available.
 
-When archiving the VipProcessingPool, all its children will be archived as well, including their connection status and all their properties.
+```cpp
+#include <VipIODevice.h>
+#include <VipXmlArchive.h>
 
-VipProcessingPool ensures that all children VipProcessingObject have a unique name, which is mandatory for archiving. That's why in Thermavip all processing pipelines are manipulated through a VipProcessingPool object.
+QString savePipeline(VipProcessingPool& pool)
+{
+    VipXOStringArchive out;
+    VipProcessingPool* object = &pool;
+    if (!out.content("pipeline", object))
+        return {};
+    return out.toString();
+}
+```
 
+For a live graph display, use the snapshot functions in `VipProcessingSnapshot.h`. `vipSaveBinarySnapshot(&pool)` and `vipSaveXMLSnapshot(&pool)` capture topology and descriptive information such as class names, errors and timing. Loading a snapshot updates `VipProcessingSnapshot` objects in the destination pool. To recreate executable processings use the full pool archive. To retain the sequence of measurements use a recorder.
 
+### Choosing what to save
 
-### Examples
+| What the user wants to do later | What the plugin should save |
+| --- | --- |
+| Reopen the same processing graph and keep editing it | Archive the pool and its registered processing classes. Store each custom setting needed to reopen its devices. |
+| Inspect the structure or status of a remote pipeline | Save a snapshot, then load it into a separate pool used for inspection. |
+| Replay the measurements even if the acquisition hardware is gone | Record the data stream, including its timestamps. A device path in a session identifies where the data came from. |
 
-Thermavip provides several example of processing pipelines:
+## Other Core services used by plugins
 
--	[StreamingCurvePipeline](../src/Tests/Gui/StreamingCurvePipeline/main.cpp): streaming and display of 1d + time signals.
--	[StreamingMandelbrotPipeline](../src/Tests/Gui/StreamingMandelbrotPipeline/main.cpp): streaming, processing and display of 1d + time signals, histogram, images.
--	[TemporalMandelbrotPipeline](../src/Tests/Gui/TemporalMandelbrotPipeline/main.cpp): video player, processing and display of 1d + time signals, histogram, images.
+**Type discovery.** A plugin that offers a choice of compatible operations can call `VipProcessingObject::validProcessingObjects(inputs)` with a `QVariantList` of representative inputs. The result groups processing descriptions by category. The declared port counts, accepted input types and display hints participate in the lookup. This is one reason to implement `acceptInput()` and provide meaningful class information, even if a processing is already wired directly in one application.
 
+**Function dispatch.** `VipFunctionDispatcher<N>` in `VipFunctional.h` stores functions with a known number of arguments and selects them by argument type. Use an exact match when a handler is intended for a single type. Use a convertible match when handlers for a base QObject type or a convertible value type also apply. The archive uses this mechanism to find serializers. In a plugin, register extensions to a host-provided dispatcher in `load()`, when the extension becomes available to the application.
+
+**Command-line options.** `VipCommandOptions::instance()` in `VipCommandOptions.h` provides the application’s option registry. Use `NoValue` for a flag and `ValueRequired` for an option such as a channel name. After parsing, use `count(name)` to check whether the option was supplied and `value(name)` to read its argument. A plugin that defines extra commands can advertise them through `hasExtraCommands()`. The application owns the command-line parsing sequence.
+
+**Regions and annotations.** `VipCore.h` supplies archive operators for `VipShape`, `VipSceneModel` and `VipSceneModelList`. For exchanging annotations as text, `vipSceneModelListToJSON()` writes a list to a text stream and `vipSceneModelListFromJSON()` reads it from a byte array. A plugin can therefore archive an ROI with its session, or exchange scene models independently of the processing graph.
+
+**Generated live data.** `VipSequentialGenerator` in `VipSequentialGenerator.h` accepts a callable with signature `VipAnyData(const VipAnyData& previous)` and a sampling interval in seconds. Use it to exercise a streaming pipeline without a hardware driver. Its sampling interval uses seconds while the timestamps carried by its samples use nanoseconds.
+
+## When a pipeline produces no result
+
+| Observation | What to check |
+| --- | --- |
+| A synchronous node has an input value but no output | Call `update()` on the leaf. Inspect its return value, `isEnabled()`, and each input’s `status()`. |
+| Changing a property leaves the previous result on screen | A property change supplies configuration. Supply a new input or explicitly request a recalculation with `update(true)` if retained inputs are meaningful. |
+| A multi-input node runs once and then waits | Under `AllInputs`, every input needs a fresh sample for the next update. Use a property for a parameter that is meant to stay constant. |
+| A streaming preview lags or skips frames | Check input list type, list limits, pending work and processing time. A FIFO queue and a latest-frame preview have different requirements. |
+| An asynchronous test occasionally reads the preceding result | Stop or bound the producer, wait for the consumer, then check its error and output timestamp. |
+| A restored graph has nodes but a device produces no data | Check that the input path can be reopened and the connected ports resolve. Check plugin availability if the reader class itself is missing. |
+
+## Optional integrations and examples
+
+The installed SDK determines which additional device and processing classes are available. The basic archive, `SensorGain` and `RampReader` examples above require the ordinary C++/Qt Core library. Optional builds add HDF5 archiving, FFmpeg video I/O, Python operations and devices, or VTK data I/O and processing. Check the SDK build before including headers from these integrations.
+
+| Example or reference | What to look for |
+| --- | --- |
+| [Archive tests](../src/Tests/Core/Archive/TestArchive.cpp) | XML roots, binary round trips, missing fields and error checks. |
+| [Processing tests](../src/Tests/Core/ProcessingObject/TestProcessingObject.cpp) | Input freshness, queue limits, synchronous updates, worker completion and composed processings. |
+| [StreamingCurvePipeline](../src/Examples/Gui/StreamingCurvePipeline/main.cpp) | Connect a live source to a curve display. |
+| [StreamingMandelbrotPipeline](../src/Examples/Gui/StreamingMandelbrotPipeline/main.cpp) | Feed processing and display branches from a streaming image source. |
+| [Temporal Mandelbrot reader](../src/Examples/Gui/TemporalMandelbrotPipeline/mandelbrot.h) | Implement a generated video with position-to-time mapping and timestamped output. |
+| [VipCore sources](../src/Core) and [original Core guide](../docs/core.md) | Public declarations, implementations and further examples. |

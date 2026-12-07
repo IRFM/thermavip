@@ -1,340 +1,365 @@
+# VipDataType library
 
+The *VipDataType* library defines the data structures commonly exchanged between Thermavip plugins. The choice of type depends on what one sample represents. For example, a temperature image is a two-dimensional array with one numeric value per pixel. A temperature trace is a point vector with one time and one temperature per sample. A temperature histogram is a vector of bins with one interval and one count per bin.
 
+| Plugin data | SDK type | Header |
+| --- | --- | --- |
+| Numeric samples on a regular grid, including images and volumes | `VipNDArray`, `VipNDArrayType<T, N>` | `VipNDArray.h` |
+| Several named arrays, such as camera channels | `VipMultiNDArray` | `VipMultiNDArray.h` |
+| Curve with real or complex values | `VipPointVector`, `VipComplexPointVector` | `VipVectors.h` |
+| Histogram | `VipIntervalSampleVector` | `VipHistogram.h` |
+| Region of interest (ROI) or group of annotations | `VipShape`, `VipSceneModel` | `VipSceneModel.h` |
 
-# DataType library
-
-The *DataType* library defines the data structures that are commonly manipulated within Thermavip. These are:
-
--	`complex_f` and `complex_d`: typedefs for `std::complex<float>` and `std::complex<double>`.
--	`VipPoint`: class similar to `QPointF` but using either a `double` representation of coordinates or a `long double` representation if `VIP_USE_LONG_DOUBLE` is defined. 
--	`VipPointVector`: a `QVector` of `VipPoint` with additional members `VipPointVector::boundingRect()` and  `VipPointVector::toPointF()`. Used to represent 2D curves within Thermavip.
--	`VipInterval`: represents a 1D interval.
--	`VipIntervalSample`: represents a 1D interval and an associated value, used for histogram samples
--	`VipIntervalSampleVector`: a typedef of`QVector<VipIntervalSample>` used to represent histograms within Thermavip.
--	`VipNDArray` and its derived classes (`VipNDArrayView`, `VipNDArrayType` and `VipNDArrayTypeView`) representing a dynamic N-dimension array of any type. Images within Thermavip are manipulated using `VipNDArray`.
--	`VipHybridVector` 1D vector class using either static or dynamic storage and used to represent coordinates, shapes and strides for `VipNDArray` objects.
--	`VipShape` and `VipSceneModel` representing arbitray 2D shapes mainly used to extract statistical data inside sub-part of images, or to represent video annotations.
-
-The classes `VipPointVector`, `VipIntervalSampleVector` and `VipNDArray` internally use **Copy On Write** (COW) to avoid unnecessary allocations and copies. The classes `VipShape` and `VipSceneModel` use **explicit sharing**. This means that modifying one object will change all copies.
+The classes `VipPointVector`, `VipIntervalSampleVector` and `VipNDArray` internally use *Copy On Write (COW)* to avoid unnecessary allocations and copies. The classes `VipShape` and `VipSceneModel` use explicit sharing. This means that modifying one object will change all copies.
 
 All of these types can be stored into `QVariant` objects. Most of them are serializable through `QDataStream` and `QTextStream`, and convertible to `QString` or `QByteArray`.
 
+For a plugin built with CMake, link the target with `target_link_libraries(MyPlugin PRIVATE VipDataType)`, using your plugin’s target name. Include the headers for the types and algorithms you use.
+
 ## N-D array manipulation
 
-The `VipNDArray` class represents a N-dimension array of any type. Its goal is to provide a unique interface to exchange array objects within Thermavip using `QVariant`. It uses internally implicit sharing (Copy On Write) based on the `VipNDArrayHandle` structure to reduce memory usage and to avoid the needless copying of data.
+### Shape, element type and storage
 
-All relevant data (data pointer, array size, shape) are internally stored in a shared pointer of `VipNDArrayHandle`. You can use `vipCreateArrayHandle()` function to create such object for a specific data type, and `vipRegisterArrayType()` to register a handle for a specific type.
- 
- The shape of a `VipNDArray` is represented through a `VipNDArrayShape` object, which is a typeded for `VipHybridVector<int,Vip::None>`. To create `VipNDArrayShape` objects, you can use the helper function `vipVector(...)`.
- 
- `VipNDArray` stores the data in row major order in a linear memory storage. For a 2D array, the height is the dimension of index 0, the width is the dimension of index 1. `VipNDArray` can also store `QImage` objects. See `vipToArray`, `vipToImage` and `vipIsImageArray` functions for more details.
+The `VipNDArray` class represents an N-dimensional array whose elements all have the same type. Use `VipNDArray` when the element type is known only at runtime. Use `VipNDArrayType<T, N>` when your algorithm knows the C++ element type `T` and the number of dimensions `N`. You can omit `N` when the rank varies. A **shape** gives the length of each dimension. For a 2D image the shape is `(height, width)`, and pixel access uses `(row, column)`. Both indices start at zero.
 
-Example:
+The SDK uses small vectors to describe positions, shapes and strides. A position identifies one element. A shape gives the number of elements along each axis. A stride gives the number of elements to advance in memory for one step along that axis. For example, a dense image with three rows and four columns has shape `(3, 4)` and strides `(4, 1)`. The element at row 1, column 2 is six elements from the beginning of the buffer.
+
+`VipNDArrayShape` is the runtime-sized coordinate type based on `VipHybridVector` and `qsizetype`. The helper `vipVector(...)` builds a coordinate from integer arguments. This SDK revision sets `VIP_MAX_DIMS` to four. Internally, a shared `VipNDArrayHandle` keeps the array storage and layout together. It also provides the operations needed to read or convert a value of the underlying type. Plugins using the built-in numeric, complex and color types can construct arrays directly.
+
 ```cpp
-// Create a 640*512 image of type int
-VipNDArray ar(qmetaTypeId<int>(), vipVector(512,640));
-// Fill with 0
-ar.fill(0);
-// Print some info
-std::cout<< ar.shapeCount() << std::endl;		// Number of dimensions
-std::cout<< ar.shape(1) << std::endl;			// Width
-std::cout<< ar.shape(0) << std::endl;			// Height
-std::cout<< ar.size() << std::endl;				// Total size
-std::cout<< ar.dataType() << std::endl;			// Data type based on Qt metatype system
-std::cout<< ar.dataName() << std::endl;			// Data type name
-std::cout<< ar(vipVector(10,0)).toInt() << std::endl;	// Print value at y=10 and x=0
+#include <VipNDArray.h>
+#include <QVariant>
 
-// Convert int array to double array
-VipNDArray ar2 = ar.convert(qMetaTypeId<double>());
-// Convert int array to double array using VipNDArrayType
-VipNDArrayType<double> ar3 = ar;
-// Print value at y=10 and x=0. Returned value is directly a double and not a QVariant as we use VipNDArrayType
-std::cout << ar3(10,0) << std::endl;
-
-VipNDArray ar4(qmetaTypeId<int>(), vipVector(1000,1000));
-// Resize and convert ar3 into ar4
-ar3.resize(ar4, Vip::LinearInterpolation);
-
-// Change the shape
-ar4.reshape(vipVector(10000,100));
-```
-
-While VipNDArray provides a generic way to manipulate N-dimension arrays, it is usually more convenient to use a statically typed object and a number of dimension known at compile time. The VipNDArrayType class is used for this:
-```cpp
-// Create a 2D integer array
-VipNDArrayType<int> ar(vipVector(512,640));
-// Copy using shared ownership
-VipNDArrayType<int> ar2 = ar;
-// Deep copy as we convert to another data type
-VipNDArrayType<double> ar3 = ar;
-
-// Direct access to internal data
-double * ptr = ar3.ptr();
-std::fill_n(ptr, ar3.size(),0.);
-
-// Create a 2D integer with its dimension known at compile time in order to fasten pixel access
-VipNDArrayType<int, 2> ar4 = ar;
-ar4.detach();	// detach (copy is shared)
-// Direct pixel manipulation
-for(int y=0; y < ar4.shape(0); ++y)
-	for(int x=0; x < ar4.shape(1); ++x
-		ar4(y,x) = x*y;
-
-// Store in a QVariant
-// You should ONLY store objects of type VipNDArray inside a QVariant, hence the VipNDArray(ar4)
-QVariant v = QVariant::fromValue(VipNDArray(ar4));
-```
-It is possible to create views using `VipNDArray::mid()` or `VipNDArray::makeView()`, or directly by using the `VipNDArrayTypeView` class. Example:
-```cpp
+QVariant makeTemperatureFrame()
 {
-	int values[10] = { 0,1,2,3,4,5,6,7,8,9 };
-	// Create a view over a flat array
-	VipNDArray ar = VipNDArray::makeView(values, vipVector(10));
-	// modify value at index 1
-	ar.setValue(vipVector(1), 100);
-	std::cout << values[1] << std::endl;
-}
-
-{
-	// Create 2D array and fill with 0
-	VipNDArray ar(qMetaTypeId<int>(), vipVector(512, 640));
-	ar.fill(0);
-	// Create a view starting at position (10,10) with a shape of (20,20)
-	VipNDArray view = ar.mid(vipVector(10, 10), vipVector(20, 20));
-	// Modify first value of the view (coordinate (10,10) in the original array)
-	view.setValue(vipVector(0, 0), 3);
-	std::cout << ar(vipVector(10, 10)).toInt() << std::endl;;
-}
-
-{
-	// Create 2D array and fill with 0
-	VipNDArray ar(qMetaTypeId<int>(), vipVector(512, 640));
-	ar.fill(0);
-	// Create a view starting at position (10,10) with a shape of (20,20)
-	VipNDArrayTypeView<int,2> view = ar.mid(vipVector(10, 10), vipVector(20, 20));
-	// Modify first value of the view (coordinate (10,10) in the original array)
-	view(0, 0) = 3;
-	std::cout << ar(vipVector(10, 10)).toInt() << std::endl;;
+    VipNDArrayType<double, 2> frame(vipVector(3, 4));  // 3 rows, 4 columns
+    frame.fill(20.0);
+    frame(1, 2) = 24.5;                               // row 1, column 2
+    return QVariant::fromValue(VipNDArray(frame));
 }
 ```
+
+Store the base type `VipNDArray` in a `QVariant` so another plugin can read it with `value<VipNDArray>()`. The array retains its element type and shape. At the receiving end, use `isEmpty()`, `shapeCount()` and `dataType()` to check the input before indexing or converting it. For the frame above, `shape(0)` is 3, `shape(1)` is 4, and `size()` is 12.
+
+| Task | API and behavior |
+| --- | --- |
+| Allocate by runtime type | `VipNDArray(qMetaTypeId<float>(), vipVector(rows, cols))`. Initialize the elements before reading them. |
+| Read or write one generic element | `array.value(vipVector(row, col))` returns a `QVariant`. Use `array.setValue(vipVector(row, col), value)` to write. |
+| Convert numeric type | `array.convert(qMetaTypeId<double>())` returns a new array. Check `isEmpty()` if conversion can fail. |
+| Change dimensions while keeping the samples | `reshape(newShape)` works on a contiguous owning array with the same element count. It returns a success flag. |
+| Resample onto a new grid | `array.resize(newShape, Vip::LinearInterpolation)` returns a resampled array. |
+| Select a named channel | Use `VipMultiNDArray::array(name)` to retrieve a channel or `setCurrentArray(name)` to select the active one. |
+
+### Typed access and conversion
+
+A plugin usually receives a generic array and performs its calculation on a typed array. Constructing a `VipNDArrayType<double, 2>` from a generic array converts its elements to `double` when necessary. A dense input of the same type can share its storage. Check the number of dimensions before constructing the typed array. The template parameter `2` describes the layout the caller expects.
+
+The following function reads an array from a `QVariant` and returns the first pixel. The return value indicates whether the input could be used.
+
+```cpp
+#include <VipNDArray.h>
+#include <QVariant>
+
+bool firstPixel(const QVariant& input, double& result)
+{
+    const VipNDArray array = input.value<VipNDArray>();
+    if (array.isEmpty() || array.shapeCount() != 2)
+        return false;
+
+    const VipNDArrayType<double, 2> pixels(array);
+    if (pixels.isEmpty())
+        return false;
+
+    result = pixels(0, 0);
+    return true;
+}
+```
+
+Typed access returns a C++ value or reference. For example, `pixels(row, col)` reads a `double` directly. A dense typed array also provides `ptr()` and `size()` for functions which expect a C++ buffer. A pointer obtained from a const array gives read-only access. Keep the array alive and its storage stable while using the pointer.
+
+### Array views and shared storage
+
+An ordinary owning array uses **copy on write**. Copying it initially shares storage. Writing through the copy gives it independent data. A **view** gives access to the same samples as its source. Use `mid(start, shape)` to edit a rectangular region and `copy()` when you need an independent snapshot.
+
+```cpp
+#include <VipNDArray.h>
+
+void editRegion()
+{
+    VipNDArray frame(qMetaTypeId<int>(), vipVector(6, 8));
+    frame.fill(0);
+
+    VipNDArray region = frame.mid(vipVector(2, 3), vipVector(2, 4));
+    VipNDArray snapshot = region.copy();
+    region.setValue(vipVector(0, 0), 7);
+    // frame at (2, 3) is now 7. The snapshot at (0, 0) still holds 0.
+}
+```
+
+Dense arrays store elements in row-major order. A cropped view can have gaps between rows. Coordinate access respects those gaps. Use `dense()` when an algorithm requires contiguous storage. To work with an existing C++ buffer, use `VipNDArray::makeView(buffer, shape)` and keep the buffer valid for the lifetime of every view. A `VipNDArrayTypeView<T, N>` provides typed access when the source has the matching element type and rank.
+
+For example, a plugin receiving a caller-owned buffer can change a sample through a typed view. The shape below describes two rows with three samples each.
+
+```cpp
+#include <VipNDArray.h>
+
+void editExternalSample()
+{
+    int samples[] = {10, 11, 12, 20, 21, 22};
+    VipNDArrayTypeView<int, 2> view(samples, vipVector(2, 3));
+    view(1, 0) = 25;  // samples[3] now holds 25.
+}
+```
+
+When a plugin needs to retain such data after the caller releases the buffer, make a `copy()` first. Use `dense()` for an algorithm that only needs a compact layout. An already contiguous view can stay shared after a call to `dense()`.
+
+### Reshaping and resizing
+
+For example, an array of shape `(3, 4)` can be reshaped to `(2, 6)`. All twelve values remain in their original order. Resizing the same array to `(6, 8)` requires computing values for a new grid. In that case the interpolation rule is part of the calculation. Linear interpolation is useful for a continuous measurement. Nearest-sample resizing (`Vip::NoInterpolation`) preserves discrete values such as class labels.
 
 ## Operations between arrays
 
-While Thermavip SDK is NOT a linear algebra or image processing library, it still provides some convenient tools to manipulate N-D arrays through `VipNDArray` objects.
-
 ### Arithmetic operators
-All arithmetic operators are overloaded for `VipNDArray`and its derived classes. Operations between `VipNDArray` objects use lazy evaluation to avoid unnecessary allocations: an expression starts to be evaluated once it is assigned to a `VipNDArray`. Arithmetic operators on arrays such as `operator+` don't perform any computation by themselves, they just return an "expression object" describing the computation to be performed. The actual computation happens later, when the whole expression is evaluated, typically in `operator=`. For example, when you do:
+
+Arithmetic on arrays is element by element. Use matching shapes for array operands. A scalar applies to every element. The SDK builds an expression and evaluates it when you assign it to an array, so several arithmetic steps can run without allocating a full array for each intermediate result.
+
 ```cpp
-VipNDArrayType<int> a(vip_vector(10, 10)),b(vip_vector(10, 10)),c(vip_vector(10, 10));
-VipNDArray res = 2 *a + b * c -4;
-```
-Thermavip compiles it to just one for loop, so that the arrays are traversed only once. Simplifying this loop looks like this:
-```cpp
-for (int i = 0; i < 10*10; ++i)
-res[i] = 2 * a[i] + b[i] * c[i] - 4;
-```
-Expression templates work with all `VipNDArray` based classes, even the standard untyped `VipNDArray`. Note that, when using raw `VipNDArray`, allocations might occur during the evaluation process to convert the array type. Evaluating an expression template is usually faster when the dimension count is known at compile time. An expression can mix unstrided arrays with views and raw `VipNDArray`. In any case, the evaluation process will select the fastest way to walk through the arrays. Furthermore, if all involved arrays in an expression provides the `Vip::Cwise` flag (default for _VipNDArrayType_ and _VipNDArrayView)_, the expression will be evaluated in parallel using openmp. This will work if `VIP_ENABLE_MULTI_THREADING` is defined (default on release build) and `VIP_DISABLE_EVAL_MULTI_THREADING` not defined.
+#include <VipNDArray.h>
+#include <VipNDArrayStatistics.h>
 
-Note that evaluating an expression will never throw an exception, unless VIP_EVAL_THROW is defined. If the evaluation fails (because, for instance, the type of operation is unsupported by the underlying data type), the destination array will be cleared. Example:
-```cpp
-VipNDArray ar1(qMetaTypeId<complex_d>(), vipVector(100, 100));
-VipNDArray ar2(qMetaTypeId<double>(), vipVector(100, 100));
-// evaluation of vipMin will fail as comparing complex value with arithmetic value is unsupported. The code compile, but res will be empty.
-VipNDArray res= vipMin(ar1 , ar2);
-```
-Operations on raw VipNDArray will only work if underlying data types are arithmetic, complex (complex_f or complex_d) or RGB (`VipRGB` type). Most of the time, you should favor operations on typed array as they will never trigger internal allocations and generate much less code bloat.
-
-Thermavip SDK provides several functions that return a functor when applied on a VipNDArray. For instance, one can do:
-```cpp
-VipNDArrayType<int> a(vip_vector(10, 10)),b(vip_vector(10, 10)),c(vip_vector(10, 10));
-VipNDArray res = vipWhere( (2 * vipCos (a)) > 0, b , c);
-```
-This will expand to:
-```cpp
-for (int i = 0; i < 10*10; ++i)
-res[i] = (2 * vipCos(a[i])) > 0 ? b : c;
-```
-Using expression template in video acquisition tools produces a smaller and more comprehensive code, as well as a usually more optimize binary.
-
-Currently, Thermavip provides the following functions working on arrays and/or values:
-
--	`vipCast`: cast array type to another one
--	`vipMin`: minimum between 2 arrays/values
--	`vipMax`: maximum between 2 arrays/values
--	`vipReal`: real part of a complex array/value
--	`vipImag`: imaginary part of a complex array/value
--	`vipArg`: argument of a complex array/value
--	`vipNorm`: norm of a complex array/value
--	`vipConjugate`: complex conjugate of a complex array/value
--	`vipAbs`: absolute value of an array/value
--	`vipCeil`: wrapper for std::ceil
--	`vipFloor`: wrapper for std::floor
--	`vipRound`: wrapper for std::round
--	`vipClamp`: clamp a	array/value on min and max value
--	`vipIsNan`: returns true if array/value is NaN
--	`vipIsInf`: returns true if array/value is Inf
--	`vipReplaceNan`: replaces Nan values
--	`vipReplaceInf`: replaces Inf values
--	`vipReplaceNanInf`: replaces both NaN and Inf values
--	`vipWhere`: evalutes first argument, returns second argument if true, otherwise returns third argument
--	`vipFuzzyCompare`: wrapper for qFuzzyCompare
--	`vipFuzzyIsNull`: wrapper for qFuzzyIsNul
--	`vipSetReal`: set the real part of a complex value/array
--	`vipSetImag`: set the imaginary part of a complex value/array
--	`vipSetArg`: set the argument of complex array/value
--	`vipSetMagnitude`: set the magnitude of complex array/value
--	`vipMakeComplex`: build complex array/value from real and imaginary arrays/values
--	`vipMakeComplexd`: build complex array/value from real and imaginary arrays/values
--	`vipMakeComplexPolar`: build complex array/value from magnitude and phase arrays/values
--	`vipMakeComplexPolard`: build complex array/value from magnitude and phase arrays/values
--	`vipRed`, `vipGreen`, `vipBlue`, `vipAlpha`: extract red, green, blue or alpha component
--	`vipSetRed`, `vipSetGreen`, `vipSetBlue`, `vipSetAlpha`: set red, green, blue or alpha component
--	`vipMakeRGB`: build a VipRGB array from red, green and blue values/arrays
--	`vipSign`: sign of array/value (-1, 0 or 1)
--	Wrapper functions for all functions within `<cmath>`: `vipCos`, `vipSin`, `vipTan`, `vipACos`, `vipASin`, `vipATan`, `vipATan2`, `vipCosh`, `vipSinh`, `vipTanh`, `vipACosh`, `vipASinh`, `vipATanh`, `vipExp`, `vipSignificand`, `vipExponent`, `vipLdexp`, `vipLog`, `vipLog10`, `vipFractionalPart`, `vipIntegralPart`, `vipExp2`, `vipExpm1`, `vipIlogb`, `vipLog1p`, `vipLog2`, `vipLogb`, `vipPow`, `vipSqrt`, `vipCbrt`, `vipHypot`, `vipErf`, `vipErfc`, `vipTGamma`, `vipLGamma`.
-
-### Additional functions working on arrays
-
-Thermavip defines a few additional functions working on arrays. These are:
-#### vipTransform
-Transform a 2D array based on a QTransform object.  vipTransform returns a functor suitable for lazy evaluation. Usage:
-```cpp
-#include "VipTransform.h"
-
-//...
-
-VipNDArrayType<double> ar1( vipVector(100, 100));
-//...
-// Fill ar1 in the way you want
-//...
-
-// Transform. res will have the same shape as ar1 since we use Vip::SrcSize.
-VipNDArray res= vipTransform< Vip::SrcSize>(ar1,QTransform().rotate(45),0.);
-```
-#### vipTranspose
-Transpose a N-D array. vipTranspose returns a functor suitable for lazy evaluation. Usage:
-```cpp
-#include "VipTranspose.h"
-
-//...
-
-VipNDArrayType<double> ar1( vipVector(100, 100));
-//...
-// Fill ar1 in the way you want
-//...
-
-// Transpose.
-VipNDArray res= vipTranspose(ar1);
-```
-#### vipReverse
-Returns a functor expression to reverse input N-D array.
-If Vip::ReverseFlat is used, this will swap the elements (0,N), (1, N-1), ... considering that the array is flat.
-If Vip::ReverseAxis is used, this will swap full rows/columns for given axis.
-To swap rows on a 2D array, use Vip::ReverseAxis with axis=0. Usage:
-```cpp
-#include "VipTranspose.h"
-
-//...
-
-VipNDArrayType<double> ar1( vipVector(100, 100));
-//...
-// Fill ar1 in the way you want
-//...
-
-// Reverse rows.
-VipNDArray res= vipReverse<Vip::ReverseAxis>(ar1,0);
-```
-#### vipConvolve
-Convolve a N-D array. vipConvolve returns a functor suitable for lazy evaluation. Usage:
-```cpp
-#include "VipConvolve.h"
-
-//...
-
-// Define kernel. Use list initialization
-VipNDArrayType<double> kernel = { { 1.0278445, 4.10018648, 6.49510362, 4.10018648, 1.0278445 },
-	{4.10018648, 16.35610171, 25.90969361, 16.35610171, 4.10018648 },
-	{6.49510362, 25.90969361, 41.0435344, 25.90969361, 6.49510362},
-	{4.10018648, 16.35610171, 25.90969361, 16.35610171, 4.10018648},
-	{1.0278445, 4.10018648, 6.49510362, 4.10018648, 1.0278445} };
-
-// Input array, fill it the way you want
-VipNDArray ar(qMetaTypeId<double>(), vip_vector(512, 640));
-
-// Apply convolution and store the result in res.
-// Possible border rules are: Vip::Avoid, Vip::Nearest, Vip::Wrap
-VipNDArray res = vipConvolve<Vip::Nearest>(ar, kernel, vip_vector(2, 2));
+double meanCelsius(const VipNDArrayType<double, 2>& kelvin)
+{
+    // The caller supplies a nonempty frame.
+    VipNDArrayType<double, 2> celsius = kelvin - 273.15;
+    return vipArrayMean<double>(celsius);
+}
 ```
 
-#### vipStack
-Stack 2 arrays along a given axis. Usage:
+For example, the expression `2.0 * a + b` describes the calculation `2.0 * a(row, col) + b(row, col)` at every position. Multiplication between two arrays also works element by element. Giving the result a concrete array type evaluates the expression. Using `auto` for the expression can leave the calculation pending. When an operation accepts runtime-typed input, check that the resulting array is nonempty before using it. An unsupported operation or conversion can cause evaluation to fail and clear the destination.
+
+### Functions working on arrays
+
+The following operations are frequently used in processing plugins.
+
+| Task | Main functions | Header |
+| --- | --- | --- |
+| Select or constrain individual values | `vipMin(a, b)`, `vipMax(a, b)`, `vipClamp` | `VipNDArrayOperations.h` |
+| Work with complex data | `complex_f` and `complex_d` are aliases for the float and double forms of `std::complex`. Extract components with `vipReal` and `vipImag`. | `VipComplex.h`, `VipNDArrayOperations.h` |
+| Summarize a whole array | `vipArrayMin<double>(a)`, `vipArrayMax<double>(a)`, `vipArrayMean<double>(a)`, `vipArrayStatistics` | `VipNDArrayStatistics.h` |
+| Reorder axes or flip an image | `vipTranspose(a)`, `vipReverse<Vip::ReverseAxis>(a, axis)`. Axis 0 flips the rows of a 2D image. | `VipTranspose.h` |
+| Rotate or otherwise transform a 2D image | `vipTransform<Vip::SrcSize>(a, transform, background)` applies a `QTransform` and keeps the source dimensions. | `VipTransform.h` |
+| Filter a neighborhood | `vipConvolve<Vip::Nearest>(a, kernel, center)` uses the nearest edge sample outside the image. | `VipConvolve.h` |
+| Join two arrays | `vipStack(a, b, axis)` joins along an existing axis. The other dimensions must match. | `VipStack.h` |
+
+The evaluator can use a flat loop for contiguous arrays and coordinate access for strided inputs. OpenMP builds can split eligible loops across several threads. A typed input also gives the compiler the element type before the expression is evaluated. Runtime-typed inputs can require additional conversions.
+
+The functions in `VipNDArrayOperations.h` can be combined with arithmetic operators in the same expression. Common families include the following.
+
+| Values | Functions | Use |
+| --- | --- | --- |
+| Real numbers | `vipAbs`, `vipFloor`, `vipCeil`, `vipRound`, `vipSqrt`, `vipLog`, `vipExp` | Apply a mathematical function to each sample. |
+| Comparisons and conversions | `vipIsNan`, `vipIsInf`, `vipCast<T>` | Detect special values or convert the element type within an expression. |
+| Complex numbers | `vipArg`, `vipNorm`, `vipConj`, `vipComplex`, `vipPolar` | Extract phase or squared magnitude, conjugate samples, or construct complex values. |
+| Color channels | `vipRed`, `vipGreen`, `vipBlue`, `vipAlpha`, `vipGrayscale` | Extract one component from a color image. |
+
+For a custom element-wise rule, `vipFunction` takes a callable and its input arrays. For example, given a typed double array `a`, the expression `vipFunction([](double v) { return v < 0.0 ? 0.0 : v; }, a)` replaces negative samples with zero when it is evaluated.
+
+A reduction combines many samples into one result. For example, `vipMin(a, b)` compares corresponding elements and produces an array. The reduction `vipArrayMin<double>(a)` returns one minimum for the entire array. When several measurements are needed together, use `vipArrayStatistics<double, Vip::Min | Vip::Max | Vip::Mean>(a)` and read the `min`, `max` and `mean` fields of the result.
+
+### Transpose, reverse and stack
+
+For a 2D array, `vipTranspose` exchanges rows and columns. For an N-D array it reverses the order of the axes. `vipReverse<Vip::ReverseAxis>` changes the order of the samples along one axis and preserves the shape. The following example shows the difference on a small image.
+
 ```cpp
-#include "VipStack.h"
+#include <VipNDArray.h>
+#include <VipTranspose.h>
 
-//...
-
-// Define kernel. Use list initialization
-VipNDArrayType<double> kernel = { { 1.0278445, 4.10018648, 6.49510362, 4.10018648, 1.0278445 },
-	{4.10018648, 16.35610171, 25.90969361, 16.35610171, 4.10018648 },
-	{6.49510362, 25.90969361, 41.0435344, 25.90969361, 6.49510362},
-	{4.10018648, 16.35610171, 25.90969361, 16.35610171, 4.10018648},
-	{1.0278445, 4.10018648, 6.49510362, 4.10018648, 1.0278445} };
-
-// Stake vertically kernel array and kernel multiplied by 2
-kernel = vipStack(kernel,kernel*2,0);
+void rearrangeSamples()
+{
+    VipNDArrayType<int, 2> image = {{1, 2, 3}, {4, 5, 6}};
+    VipNDArray transposed = vipTranspose(image);                  // rows {1,4}, {2,5}, {3,6}
+    VipNDArray flipped = vipReverse<Vip::ReverseAxis>(image, 0);  // rows {4,5,6}, {1,2,3}
+}
 ```
+
+To join two images vertically, use `vipStack(top, bottom, 0)`. The widths must match and the resulting height is the sum of the two heights. Use axis 1 to join images horizontally. In that case the heights must match.
+
+### Geometric transforms and convolution
+
+`vipTransform` applies a Qt `QTransform` to a 2D array. The output size and interpolation method are template arguments. For example, `vipTransform<Vip::SrcSize, Vip::LinearInterpolation>(image, QTransform().rotate(45), 0.0)` rotates a numeric image using a zero background. `Vip::SrcSize` keeps the original dimensions, so part of the rotated image may fall outside the result. Use `Vip::TransformBoundingRect` when the result should cover the transformed bounds.
+
+`vipConvolve` combines neighboring samples using a small array of weights called a kernel. The kernel center specifies which weight lies over the output position. In the example below, each output pixel is the average of its 3 × 3 neighborhood.
+
+```cpp
+#include <VipNDArray.h>
+#include <VipConvolve.h>
+
+VipNDArray smoothFrame(const VipNDArrayType<double, 2>& frame)
+{
+    VipNDArrayType<double, 2> kernel(vipVector(3, 3));
+    kernel.fill(1.0 / 9.0);
+    return vipConvolve<Vip::Nearest>(frame, kernel, vipVector(1, 1));
+}
+```
+
+The border rule determines what happens when the kernel extends outside the input. `Vip::Nearest` repeats the nearest edge value. `Vip::Wrap` takes samples from the opposite edge. `Vip::Avoid` keeps the original sample at positions where the full kernel does not fit.
 
 ## Working with QImage
 
-A VipNDArray can wrap a QImage in order to manipulate color images. In this case, the QImage is automatically converted to ```QImage::Format_ARGB32``` format. Use `VipNDArrayTypeView<VipRGB>` to manipulate a view on the underlying QImage. Usage:
+`vipToArray(image)` in `VipNDArray.h` converts a `QImage` to a 2D array. For color images, it converts the pixels to Qt’s ARGB32 format and stores them as `VipRGB`. The grayscale formats `Format_Grayscale8` and `Format_Grayscale16` produce numeric arrays with 8-bit and 16-bit unsigned elements, respectively.
+
+Grayscale scanlines in a `QImage` may include alignment padding. In this revision the grayscale conversion reads the buffer as tightly packed. If `bytesPerLine()` exceeds the width times the pixel size, copy each row from `constScanLine(row)` into a typed array to preserve the measurements.
+
+For the reverse conversion, `vipToImage(array)` in `VipNDArrayOperations.h` accepts a 2D `VipRGB` or `VipRGBf` array and returns a `QImage`. Other element types yield a null image. Keep a measurement image in its numeric type for calculations. Map measurements to colors when preparing a display image.
+
+The following function marks the first pixel of a color image. It converts the input to ARGB32 explicitly so the pixel type is known, even if the caller supplied a grayscale image.
 
 ```cpp
-#include "VipNDArrayImage.h"
+#include <QImage>
+#include <VipNDArray.h>
 
-//...
+QImage markFirstPixel(const QImage& input)
+{
+    VipNDArray image = vipToArray(input.convertToFormat(QImage::Format_ARGB32));
+    if (image.isEmpty())
+        return {};
 
-QImage img("test.png");
-
-// Build a VipNDArray from a QImage.
-// The VipNDArray can then be manipulated using functions seen above.
-VipNDArray ar = vipToArray(img);
-VipNDArray out = vipTransform< Vip::SrcSize>(ar, QTransform().rotate(45), VipRGB(0, 0, 0));
-out.save("test2.png");
-
-// Direct access to pixels:
-VipNDArrayTypeView<VipRGB, 2> view = out;
-// Print red component of first pixel
-std::cout << view(0, 0).r << std::endl;
-
-// Extract back a QImage
-QImage im = vipToImage(out);
+    VipNDArrayTypeView<VipRGB, 2> pixels(image);
+    pixels(0, 0) = VipRGB(255, 0, 0);
+    return vipToImage(image);
+}
 ```
 
-## Times series
-The classes `VipPointVector` and `VipComplexPointVector` are used to represent 2D series of floating point and complex values respectively. Their main goal is to manipulate times series within Thermavip, although they could be used to manipulate any kind of 2D series.
+## Time series
 
-Both classes are serializable using either `QTextStream` or `QDataStream`.
+A `VipPointVector` holds ordered `VipPoint(x, y)` samples. The x coordinate can represent time, distance or another independent variable. A `VipComplexPointVector` pairs each real x coordinate with a complex y value. Both use the SDK’s circular vector container and support `append()`, indexing and iteration.
 
-The `DataType` module provides several functions to interact with these types:
+```cpp
+#include <VipNDArray.h>
+#include <VipUtils.h>
+#include <VipVectors.h>
 
--	`vipExtractXValues`: convert X values of `VipPointVector` or`VipComplexPointVector` to 1d `VipNDArray`
--	`vipExtractYValues`: convert Y values of `VipPointVector` or`VipComplexPointVector` to 1d `VipNDArray`
--	`vipCreatePointVector`: build a `VipPointVector` object from 2 `VipNDArray`
--	`vipCreateComplexPointVector`: build a `VipComplexPointVector` object from 2 `VipNDArray`
--	`vipSetYValues`: set Y values of a `VipPointVector` or`VipComplexPointVector` object using a 1d `VipNDArray`
--	`vipToComplexPointVector`: convert a `VipPointVector` object or`VipComplexPointVector`
--	`vipResampleVectors` overloads: resample multiple time series  in order to share the same X coordinates
--	`vipResampleVectorsAsNDArray`: resample multiple time series  in order to share the same X coordinates and return the result as a 2D `VipNDArray`
+VipPointVector makeTrace()
+{
+    VipPointVector trace;
+    trace.append(VipPoint(0.0, 20.0));
+    trace.append(VipPoint(0.5, 24.5));
+
+    VipNDArray time = vipExtractXValues(trace);
+    VipNDArray temperature = vipExtractYValues(trace);
+    VipNDArray corrected = temperature + 0.25;
+    return vipCreatePointVector(time, corrected);
+}
+```
+
+- **Convert a curve.** Use `vipExtractXValues` and `vipExtractYValues` to obtain 1D arrays. Use `vipCreatePointVector` or `vipCreateComplexPointVector` to combine equally sized x and y arrays. Use `vipSetYValues` to replace the measurements in an existing curve.
+- **Align multiple curves.** Supply curves in increasing x order to `vipResampleVectors` and check its boolean result. It updates the curves to share x coordinates. The default uses their overlapping range and interpolates y values. `vipResampleVectorsAsNDArray` returns a table with one row per shared x, the x values in column 0 and one y column per curve.
+- **Exchange points with Qt.** Use the free functions `vipToPointF(trace)` and `vipToPointVector(qtPoints)` to convert between SDK samples and `QVector<QPointF>`. Use `vipBoundingRect(trace)` for the curve bounds. These three helpers are in `VipVectors.h`. The extraction and resampling helpers are in `VipUtils.h`.
+
+### Resampling onto common timestamps
+
+Two acquisition channels can cover the same period and still have different timestamps. Comparing samples by index would then pair measurements taken at different times. The resampling functions in `VipUtils.h` use the x coordinates to construct a common time axis.
+
+For example, suppose channel A has timestamps 0, 1 and 2, while channel B has timestamps 0 and 2. With the default intersection and interpolation strategy, B receives a value at time 1, halfway between its two measurements. The table returned below has three columns containing time, A and B.
+
+```cpp
+#include <VipNDArray.h>
+#include <VipUtils.h>
+
+VipNDArray alignedChannels(const VipPointVector& a, const VipPointVector& b)
+{
+    const QList<VipPointVector> channels = {a, b};
+    return vipResampleVectorsAsNDArray(channels);
+}
+```
+
+Use the list overload of `vipResampleVectors` with an explicit positive `x_step` when the output needs a regular time step. Use `Vip::ResampleUnion` when the combined time range is required. The flag `Vip::ResamplePadd0` allows a padding value outside the range of an individual curve. The point types use the SDK coordinate type `vip_double`, whose precision depends on the build. Complex curves use `complex_d` for y.
 
 ## Histograms
-Within Thermavip, a histogram is represented through the `VipIntervalSampleVector` class, which is a typedef for `QVector<VipIntervalSample>` . The ` VipIntervalSample`  class is a combination of an interval (` VipInterval`  type) and `vip_double`  (usually double) value.
 
-Use `vipExtractHistogram` function to extract a histogram from a `VipNDArray` object.
+A `VipIntervalSampleVector` holds one `VipIntervalSample` per bin. Read `bin.interval.minValue()` and `bin.interval.maxValue()` for its edges, and `bin.value` for its count. The interval describes the measured values, such as degrees Celsius.
+
+```cpp
+#include <VipHistogram.h>
+#include <VipNDArray.h>
+
+bool temperatureHistogram(const VipNDArray& temperatures,
+                          VipIntervalSampleVector& bins)
+{
+    VipNDArray samples = temperatures.dense();
+    return vipExtractHistogram(samples, bins, 32, Vip::SameBinWidth);
+}
+```
+
+`vipExtractHistogram` takes a nonempty, contiguous array of arithmetic values and writes the bins to its second argument. Check its return value before using the output. Use `Vip::SameBinWidth` for equal-width intervals or `Vip::SameBinHeight` to aim for similar counts per bin. An optional fifth argument, such as `VipInterval(10.0, 40.0)`, limits the range used for the histogram.
+
+The number of returned bins depends on the input. With the default bin count of `-1`, the function counts distinct values. For example, samples `{10, 10, 12}` give two bins with counts 2 and 1. Requesting 32 bins for these same samples still gives two bins. Iterate over the returned vector when reading the result. NaN samples are skipped.
+
+A plugin can also construct a histogram from counts supplied by a device. In `VipIntervalSample(value, interval)` the first argument is the bin value. The following bin holds five observations in the range from 10 inclusive to 20 exclusive.
+
+```cpp
+#include <VipVectors.h>
+
+VipIntervalSampleVector deviceHistogram()
+{
+    VipIntervalSampleVector bins;
+    bins.append(VipIntervalSample(5, VipInterval(10, 20, VipInterval::ExcludeMaximum)));
+    return bins;
+}
+```
 
 ## Scene models
-Within Thermavip, a scene model is collection of 2D shapes groupped by labels. A scene model is manipulated through `VipSceneModel` class, and a unique shape through `VipShape`. Unlike most data structures within DataType module, both `VipSceneModel` and `VipShape` use shared ownership instead of COW. The reason behind this is that a `VipSceneModel` object stores internally a pointer to a `QObject` inheriting class (`VipShapeSignals`) used to emit signals when the scene model changes. Within Thermavip, scene models are used to:
 
--	Draw Regions Of Intereset (ROI) over images/videos
--	Extract temporal statistics over ROI on videos
--	Extract dynamic histograms
--	Display 2D shapes over videos as the result of pattern recognition tools or video annotations
+A `VipShape` describes a point, polygon, polyline or painter path. A `VipSceneModel` groups shapes under text labels. Use them to keep a detector’s regions together, attach names or attributes, and measure the same area across successive frames.
+
+```cpp
+#include <VipSceneModel.h>
+
+VipSceneModel makeRegions()
+{
+    VipSceneModel regions;
+    VipShape sensor(QRectF(30, 10, 8, 4));  // x, y, width, height
+    sensor.setName(QStringLiteral("Sensor A"));
+    regions.add(QStringLiteral("Sensors"), sensor);
+    return regions;
+}
+```
+
+Shape geometry uses Qt’s `(x, y)` convention. The rectangle above starts at column 30, row 10. For a numeric frame with its origin at `(0, 0)`, use `sensor.statistics(frame, QPoint(0, 0), Vip::Mean)` and read the result’s `mean` field. Use `sensor.histogram(32, frame)` to count only the pixels inside the shape.
+
+Shapes and scene models use **explicit sharing**. If you copy a shape and change its name or geometry, both handles see the edit. Use `shape.copy()` or `scene.copy()` when the original must remain independent.
+
+### Extracting a time series from a region
+
+A plugin can reuse one shape for all the frames in a video. For each frame, measure the pixels covered by the shape and append the result at the frame timestamp. The resulting `VipPointVector` can be passed to a curve display or resampled with another channel.
+
+```cpp
+#include <VipNDArray.h>
+#include <VipSceneModel.h>
+#include <VipVectors.h>
+
+void appendRegionMean(VipPointVector& trace, vip_double time,
+                      const VipNDArrayType<double, 2>& frame, const VipShape& region)
+{
+    if (frame.isEmpty() || !region.isValid())
+        return;
+
+    const auto stats = region.statistics(frame, QPoint(0, 0), Vip::Mean);
+    if (stats.count > 0)
+        trace.append(VipPoint(time, stats.mean));
+}
+```
+
+The image offset is the position of its top-left pixel in the shape’s coordinate system. Use `QPoint(0, 0)` for a full image whose origin is zero. For a crop starting at column 30 and row 10, pass `QPoint(30, 10)` if the shape is still expressed in full-image coordinates. A polyline shape also provides `polyline(frame, offset)` for extracting a profile along the line.
+
+Use `scene.groups()` to list the group names and `scene.shapes(group)` to retrieve their shapes. A shape can store additional metadata with `setAttribute(name, value)`. A plugin that tracks interactive edits can connect to the signals provided by `scene.shapeSignals()`.
+
+## Exchanging and saving data
+
+`QVariant::fromValue(trace)` and `QVariant::fromValue(bins)` store a point vector and a histogram with their SDK types. Read them back with `value<VipPointVector>()` or `value<VipIntervalSampleVector>()`. For arrays, use the base-type convention shown in the first example. This preserves a common interface between a plugin that produces data and another that consumes it.
+
+`VipUtils.h` declares binary (`QDataStream`) and text (`QTextStream`) stream operators for real point vectors, complex point vectors and histogram samples stored in a vector. `VipNDArray` also provides `save()` and `load()` for files or Qt devices. Check the returned boolean before using loaded data or reporting a successful save.
+
+## Source reference
+
+Based on [VipDataType headers and implementations](../src/DataType).

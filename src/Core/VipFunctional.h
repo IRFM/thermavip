@@ -42,6 +42,7 @@
 
 #include "VipConfig.h"
 #include "VipFunctionTraits.h"
+#include "VipNDArray.h"
 
 /// \addtogroup Core
 /// @{
@@ -446,27 +447,19 @@ VIP_ALWAYS_INLINE QVariant vipVariantFromQObject(const T* obj)
 	return vipFromVoid(id, &obj);
 }
 
-namespace details
-{
-	template<class T, bool IsQObject = inherit_qobject<T>::value>
-	struct ToVariant
-	{
-		static VIP_ALWAYS_INLINE QVariant apply(const T& value) { return QVariant::fromValue(value); }
-	};
-	template<class T>
-	struct ToVariant<T, true>
-	{
-		static VIP_ALWAYS_INLINE QVariant apply(const T& value) { return ::vipVariantFromQObject(value); }
-	};
-}
-
 /// @brief Convert given object to QVariant.
 /// This is equivalent to QVariant::fromValue(), except for QObject inherting objects
 /// where this function tries to create a variant with highest possible metatype ID.
+/// For types inheriting VipNDArray, this function always wrap them into a raw VipNDArray.
 template<class T>
 QVariant vipToVariant(const T& value)
 {
-	return details::ToVariant<T>::apply(value);
+	if constexpr (details::inherit_qobject<T>::value)
+		return vipVariantFromQObject(value);
+	else if constexpr (std::is_base_of_v<VipNDArray, T>)
+		return std::is_same_v<T, VipNDArray> ? QVariant::fromValue(value) : QVariant::fromValue(VipNDArray(value));
+	else
+		return QVariant::fromValue(value);
 }
 
 /// @brief Returns a QVariant constructed with given type name.
