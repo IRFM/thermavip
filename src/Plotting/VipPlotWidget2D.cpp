@@ -4157,6 +4157,9 @@ void VipBaseGraphicsView::setRenderingMode(RenderingMode mode)
 	if (d_data->useInternalViewport)
 		return;
 
+	if (renderingMode() == mode)
+		return;
+
 	if (mode == OpenGL) {
 		if (renderingMode() == OpenGL)
 			return;
@@ -4185,6 +4188,7 @@ void VipBaseGraphicsView::setRenderingMode(RenderingMode mode)
 	if (mode == OpenGLThread) {
 		if (renderingMode() == OpenGLThread)
 			return;
+
 		setViewport(new QThreadOpenGLWidget());
 
 		// enable back item's painting
@@ -4299,7 +4303,7 @@ bool VipBaseGraphicsView::renderObject(QPainter* p, const QPointF& pos, bool dra
 
 void VipBaseGraphicsView::paintEvent(QPaintEvent* evt)
 {
-	//qint64 st = QDateTime::currentMSecsSinceEpoch();
+	// qint64 st = QDateTime::currentMSecsSinceEpoch();
 
 	QColor c;
 	if (hasBackgroundColor())
@@ -4324,8 +4328,8 @@ void VipBaseGraphicsView::paintEvent(QPaintEvent* evt)
 	if (d_data->hasStartRendering)
 		QMetaObject::invokeMethod(v, "stopRendering", Qt::DirectConnection);
 
-	//qint64 el = QDateTime::currentMSecsSinceEpoch() - st;
-	//printf("%s: %i ms\n", this->metaObject()->className(), (int)el);
+	// qint64 el = QDateTime::currentMSecsSinceEpoch() - st;
+	// printf("%s: %i ms\n", this->metaObject()->className(), (int)el);
 }
 
 QRectF VipBaseGraphicsView::visualizedSceneRect() const
@@ -4603,7 +4607,7 @@ double VipImageArea2D::zoom() const
 
 QRectF VipImageArea2D::imageBoundingRect() const
 {
-	if(d_data->spectrogram)
+	if (d_data->spectrogram)
 		return d_data->spectrogram->imageBoundingRect();
 	return QRectF();
 }
@@ -4655,14 +4659,14 @@ void VipImageArea2D::setPixmap(const QPixmap& image, const QPointF& image_offset
 
 VipNDArray VipImageArea2D::array() const
 {
-	if(d_data->spectrogram)
+	if (d_data->spectrogram)
 		return d_data->spectrogram->rawData().extract(d_data->spectrogram->imageBoundingRect());
 	return {};
 }
 
 VipPlotSpectrogram* VipImageArea2D::spectrogram() const
 {
-	if(d_data->spectrogram)
+	if (d_data->spectrogram)
 		return const_cast<VipPlotSpectrogram*>(d_data->spectrogram.data());
 	return nullptr;
 }

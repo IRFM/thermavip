@@ -365,6 +365,8 @@ int main(int argc, char** argv)
 
 	QApplication app(argc, argv);
 
+	vip_debug("QOpenGLContext::supportsThreadedOpenGL(): %i\n", (int)QOpenGLContext::supportsThreadedOpenGL());
+
 #ifdef WIN32
 	// For now, fix issues with Windows 11 style for QSpinBox
 	QApplication::setStyle("windowsvista");
@@ -717,7 +719,6 @@ int main(int argc, char** argv)
 		else
 			plugins = VipLoadPlugins::instance().plugins(p_section); // get all plugins from the p_section section of the Plugins.ini file
 	}
-
 
 	for (int i = 0; i < plugins.size(); ++i) {
 
