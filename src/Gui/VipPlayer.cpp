@@ -8365,7 +8365,7 @@ static QList<QAction*> standardActions(VipPlotItem* item, VipAbstractPlayer* pla
 
 						if (pl->contourLevels().size() == 1) {
 							const VipNDArray img = pl->array();
-							if (img.isNumeric()) {
+							if (img.isArithmetic()) {
 
 								QPoint img_pos = pl->globalPosToImagePos(QCursor::pos());
 								if (img_pos.x() >= 0 && img_pos.y() >= 0 && img_pos.x() < img.shape(1) && img_pos.y() < img.shape(0)) {
@@ -8390,7 +8390,7 @@ static QList<QAction*> standardActions(VipPlotItem* item, VipAbstractPlayer* pla
 
 					if (pl->contourLevels().size() == 1) {
 						const VipNDArray img = pl->array();
-						if (img.isNumeric()) {
+						if (img.isArithmetic()) {
 							QPoint img_pos = pl->globalPosToImagePos(QCursor::pos());
 							if (img_pos.x() >= 0 && img_pos.y() >= 0 && img_pos.x() < img.shape(1) && img_pos.y() < img.shape(0)) {
 								// QMetaObject::invokeMethod(pl,"createShapeFromIsoLine",Qt::DirectConnection,Q_ARG(QPoint,img_pos));

@@ -1033,6 +1033,13 @@ QVariant VipPlotRasterData::data() const
 	return v;
 }
 
+static void cleanupNDArray(void* info)
+{
+	VipNDArray* ar = static_cast<VipNDArray*>(info);
+	if (ar)
+		delete ar;
+}
+
 void VipPlotRasterData::setData(const QVariant& v)
 {
 	QRectF crect;
@@ -1079,11 +1086,29 @@ void VipPlotRasterData::setData(const QVariant& v)
 			// direct copy to imageData
 			{
 				Locker locker(*dataLock());
-				const QImage qne = vipToImageRef(_ne);
-				if (d_data->imageData.image.size() != qne.size()) {
-					d_data->imageData = VipImageData(QImage(qne.width(), qne.height(), QImage::Format_ARGB32));
+
+				if (_ne.isUnstrided()) {
+					if (!_ne.isView()) {
+						// No copy branch
+						QImage img((const uint8_t*)_ne.data(), (int)_ne.shape(1), (int)_ne.shape(0), QImage::Format_ARGB32, cleanupNDArray, new VipNDArray(_ne));
+						d_data->imageData = VipImageData(img);
+					}
+					else {
+						// Copy
+						const QImage qne = vipToImageRef(_ne);
+						if (d_data->imageData.image.size() != qne.size()) 
+							d_data->imageData = VipImageData(QImage(qne.width(), qne.height(), QImage::Format_ARGB32));
+						
+						memcpy(d_data->imageData.image.bits(), qne.bits(), qne.width() * qne.height() * 4);
+					}
 				}
-				memcpy(d_data->imageData.image.bits(), qne.bits(), qne.width() * qne.height() * 4);
+				else {
+					// Copy strided
+					QSize size( (int) _ne.shape(1), (int) _ne.shape(0));
+					if (d_data->imageData.image.size() != size) 
+						d_data->imageData = VipImageData(QImage(size.width(), size.height(), QImage::Format_ARGB32));
+					_ne.convert(d_data->imageData.image.bits(), qMetaTypeId<VipRGB>(), _ne.shape(), vipVector(_ne.shape(1),1) );
+				}
 			}
 			// reset internal data so that data() returns imageData
 			setInternalData(QVariant());

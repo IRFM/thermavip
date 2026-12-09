@@ -264,7 +264,7 @@ public:
 	/// Returns the data type name
 	const char* dataName() const noexcept { return handle()->dataName(); }
 	/// Returns true if the array is null (null data type)
-	bool isNull() const noexcept { return !handle() || handle()->handleType() == VipNDArrayHandle::Null || handle()->dataType() == 0; }
+	bool isNull() const noexcept { return (handle() == vipNullHandlePtr()) || handle()->dataType() == 0; }
 	/// Returns true if the array is empy (null data type or null size)
 	bool isEmpty() const noexcept { return isNull() || !handle()->size || !handle()->opaque; }
 
@@ -332,8 +332,8 @@ public:
 		return this->convert(ar);
 	}
 
-	/// Returns true if the data type is numerical (integer or floating point types)
-	bool isNumeric() const noexcept { return vipIsArithmetic(dataType()); }
+	/// Returns true if the data type is arithmetic (integer or floating point types)
+	bool isArithmetic() const noexcept { return vipIsArithmetic(dataType()); }
 	/// Returns true if the data type is a signed/unsigned integer type
 	bool isIntegral() const noexcept
 	{
@@ -344,8 +344,11 @@ public:
 	/// Returns true if the data type is complex (float or double)
 	bool isComplex() const noexcept { return vipIsComplex(dataType()); }
 
-	/// Returns true if the data type is VipRGB 
+	/// Returns true if the data type is VipRGB
 	bool isRGB() const noexcept { return dataType() == qMetaTypeId<VipRGB>(); }
+
+	/// Returns true if the data type is VipRGBf
+	bool isRGBf() const noexcept { return dataType() == qMetaTypeId<VipRGBf>(); }
 
 	/// Convenient function, equivalent to #VipNDArray::convert( QMetaType::Char)
 	VipNDArray toInt8() const;
@@ -459,17 +462,17 @@ public:
 
 	/// Detaches the array.
 	/// If multiple arrays share the same #VipNDArrayHandle, performs a deep copy of the structure.
-	void detach() { m_handle.detach(); }
+	VIP_ALWAYS_INLINE void detach() { m_handle.detach(); }
 
 	/// Copy operator.
 	/// This array will contain a new reference to \a other.
-	VipNDArray& operator=(const VipNDArray& other)
+	VIP_ALWAYS_INLINE VipNDArray& operator=(const VipNDArray& other)
 	{
 		setSharedHandle(other.sharedHandle());
 		return *this;
 	}
 	/// Move operator.
-	VipNDArray& operator=(VipNDArray&& other) noexcept
+	VIP_ALWAYS_INLINE VipNDArray& operator=(VipNDArray&& other) noexcept
 	{
 		std::swap(m_handle, other.m_handle);
 		return *this;
@@ -534,7 +537,7 @@ public:
 
 protected:
 	/// Set the internal VipNDArrayHandle
-	void setSharedHandle(const VipSharedHandle& other) noexcept { m_handle = other; }
+	VIP_ALWAYS_INLINE void setSharedHandle(const VipSharedHandle& other) noexcept { m_handle = other; }
 
 private:
 	void import(const void* ptr, int data_type, const VipNDArrayShape& shape);
@@ -542,10 +545,18 @@ private:
 	VipSharedHandle m_handle;
 };
 
-/// Returns true is given array is null (ar.isNull() == true)
-VIP_DATA_TYPE_EXPORT bool vipIsNullArray(const VipNDArray& ar) noexcept;
 /// Returns true is given array handle is null
-VIP_DATA_TYPE_EXPORT bool vipIsNullArray(const VipNDArrayHandle* h) noexcept;
+inline bool vipIsNullArray(const VipNDArrayHandle* h) noexcept
+{
+	return h != vipNullHandlePtr();
+}
+
+/// Returns true is given array is null (ar.isNull() == true)
+inline bool vipIsNullArray(const VipNDArray& ar) noexcept
+{
+	return vipIsNullArray(ar.handle());
+}
+
 
 template<class... T>
 struct VipAllIntegers
@@ -1236,7 +1247,7 @@ public:
 	}
 
 	VipNDArray toArray() const
-	{ 
+	{
 		VipNDArrayTypeView<T, NDims> ret(d_ptr, d_shape, d_strides);
 		return ret;
 	}
@@ -1261,14 +1272,9 @@ public:
 	typename std::enable_if<VipIsExpression<U>::value, VipArrayView&>::type operator=(const U& other);
 };
 
-
 Q_DECLARE_METATYPE(VipNDArray);
 
-
-
-
 VIP_DATA_TYPE_EXPORT VipNDArray vipToArray(const QImage& img);
-
 
 /// Returns the higher level type between \a t1 and \a t2.
 /// Higher level usually means which type should be use in a numerical operation. For instance, when multiplying an integer with
@@ -1387,7 +1393,6 @@ typename std::enable_if<VipIsExpression<T>::value, VipArrayView<U, NDims>&>::typ
 	}
 	return *this;
 }
-
 
 /// @}
 // end DataType

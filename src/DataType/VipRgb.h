@@ -153,18 +153,7 @@ struct alignas(alignof(QRgb)) VipRgb<quint8>
 	}
 
 	VipRgb(const QColor& c) noexcept
-	  :
-#if Q_BYTE_ORDER == Q_LITTLE_ENDIAN
-	  b(c.blue())
-	  , g(c.green())
-	  , r(c.red())
-	  , a(c.alpha())
-#else
-	  a(c.alpha())
-	  , r(c.red())
-	  , g(c.green())
-	  , b(c.blue())
-#endif
+	  : VipRgb((quint8)c.red(), (quint8)c.green(), (quint8)c.blue(), (quint8)c.alpha())
 	{
 	}
 

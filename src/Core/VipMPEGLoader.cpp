@@ -1,6 +1,5 @@
 #include "VipMPEGLoader.h"
 
-
 #ifdef _MSC_VER
 #pragma warning(disable : 4996)
 #endif
@@ -31,12 +30,8 @@ extern "C" {
 #include <QDateTime>
 #include <qfile.h>
 
-
-
-
-
 /// @brief Helper class for video decoding
-class VideoDecoder
+/* class VideoDecoder
 {
 public:
 	static QStringList list_devices();
@@ -489,7 +484,7 @@ bool VideoDecoder::MoveNextFrame()
 	int finish = 0;
 	while (finish == 0) {
 		av_packet_unref(p);
-		
+
 		if (av_read_frame(pFormatCtx, p) < 0) {
 			//av_init_packet(&p);
 		}
@@ -607,7 +602,7 @@ void VideoDecoder::SeekFrame(qint64 pos)
 		int finish = 0;
 		while (finish == 0) {
 			av_packet_unref(p);
-			
+
 			if (av_read_frame(pFormatCtx, p) < 0) {
 				//av_init_packet(&p);
 			}
@@ -616,11 +611,11 @@ void VideoDecoder::SeekFrame(qint64 pos)
 			if (ret == AVERROR(EAGAIN))
 				continue;
 			if (ret <= 0 && pFrame->data[0] == NULL) {
-				//if (p.buf) 
+				//if (p.buf)
 				//	av_packet_unref(&p);
 				av_packet_unref(p);
 				av_packet_free(&p);
-				
+
 				m_frame_pos = -1; // in case of error, invalidate m_frame_pos to be sure to call av_seek_frame next time
 				return;
 			}
@@ -681,6 +676,537 @@ qint64 VideoDecoder::GetCurrentFramePos() const
 double VideoDecoder::GetFps() const
 {
 	return m_fps;
+}*/
+
+
+int init_libavcodec()
+{
+	avdevice_register_all();
+	avformat_network_init();
+	return 0;
+}
+static int init = init_libavcodec();
+
+static QString _stderr;
+
+void log_to_array(void*, int, const char* fmt, va_list vl)
+{
+	_stderr += QString::vasprintf(fmt, vl);
+	vip_debug(fmt, vl);
+}
+
+/// @brief Helper class for video decoding
+class VideoDecoder
+{
+public:
+	using ArrayType = VipNDArrayType<VipRGB, 2>;
+
+	static QStringList list_devices()
+	{
+		// freopen("tmp.txt", "w", stderr);
+		_stderr.clear();
+		av_log_set_callback(log_to_array);
+
+		AVFormatContext* formatC = avformat_alloc_context();
+		AVDictionary* options = nullptr;
+		av_dict_set(&options, "list_devices", "true", 0);
+		AVInputFormat* iformat = (AVInputFormat*)av_find_input_format("dshow");
+		avformat_open_input(&formatC, "video=dummy", iformat, &options);
+		av_log_set_callback(av_log_default_callback);
+		// if (ret < 0)
+		//	return QStringList();
+
+		// freopen("CON", "w", stderr);
+
+		// QFile file("tmp.txt");
+		// file.open(QFile::ReadOnly | QFile::Text);
+		QString ar = _stderr; // file.readAll();
+
+		QStringList res;
+		QStringList lines = ar.split("\n", VIP_SKIP_BEHAVIOR::SkipEmptyParts);
+
+		for (int i = 0; i < lines.size(); ++i) {
+			QString line = lines[i];
+			if (lines[i].contains("audio", Qt::CaseInsensitive))
+				continue;
+
+			if (lines[i].contains("Alternative name"))
+				continue;
+
+			int index1 = lines[i].indexOf('"');
+			int index2 = lines[i].indexOf('"', index1 + 1);
+			if (index1 >= 0) {
+				index1++;
+				QString name = lines[i].mid(index1, index2 - index1);
+				res << name;
+			}
+		}
+
+		return res;
+	}
+
+	VideoDecoder();
+	~VideoDecoder();
+	void Open(const QString& name, AVInputFormat* format = nullptr, AVDictionary** options = nullptr);
+	void Open(const QString& name, const QString& format, const QMap<QString, QString>& options);
+	void Close();
+
+	bool IsSequential() const
+	{
+		if (pFormatCtx && videoStream >= 0)
+			return pFormatCtx->streams[videoStream]->duration < 0 && pFormatCtx->duration < 0;
+		return false;
+	}
+
+	uint64_t LastReadDTS() const { return m_last_dts; }
+
+	const ArrayType& GetFrameByTime(double time)
+	{
+		std::int64_t number = static_cast<std::int64_t>(floor(time * m_fps + 0.5));
+		return GetFrameByNumber(number);
+	}
+	const ArrayType& GetCurrentFrame() { return m_image; }
+
+	const ArrayType& GetFrameByNumber(std::int64_t num);
+
+	bool MoveNextFrame(bool decode = true);
+
+	double GetTotalTime() const { return m_total_time; }
+	double GetTimePos() const { return m_time_pos; }
+	std::int64_t GetCurrentFramePos() const { return m_frame_pos; }
+	double GetFps() const { return m_fps; }
+
+	int GetWidth() const { return m_width; }
+	int GetHeight() const { return m_height; }
+	std::int64_t GetFrameCount() const { return m_frame_count; }
+
+	void SeekTime(double time) { SeekFrame(static_cast<std::int64_t>(floor(time * m_fps + 0.5))); }
+	void SeekFrame(std::int64_t pos);
+
+protected:
+	double ComputeTotalTime();
+	void ToArrayValue(AVFrame* frame);
+
+	VipNDArrayType<VipRGB, 2> m_image;
+	double m_current_time = 0;
+	int m_width = 0;
+	int m_height = 0;
+	std::int64_t m_frame_count = 0;
+	double m_fps = 0;
+	bool m_use_dts{ true };
+	double m_tech = 0;
+	std::int64_t m_frame_pos = 0;
+	uint64_t m_last_dts = 0;
+	double m_time_pos = 0;
+	double m_total_time = 0;
+
+	AVFormatContext* pFormatCtx = nullptr;
+	int videoStream = -1;
+	AVCodecContext* pCodecCtx = nullptr;
+	AVFrame* pFrame = nullptr;
+	SwsContext* read_convert = nullptr;
+};
+
+VideoDecoder::VideoDecoder() {}
+
+VideoDecoder::~VideoDecoder()
+{
+	Close();
+}
+
+static int avReadFile(void* in, uint8_t* outbuf, int buf_size)
+{
+	auto* stream = static_cast<std::istream*>(in);
+	stream->read((char*)outbuf, (std::streamsize)buf_size);
+	return (int)stream->gcount();
+}
+
+static int64_t avSeekFile(void* in, int64_t pos, int whence)
+{
+	auto* stream = static_cast<std::istream*>(in);
+
+	if (whence == AVSEEK_SIZE) {
+		auto pos = stream->tellg();
+		stream->seekg(0, std::ios::end);
+		auto size = (int64_t)stream->tellg();
+		stream->seekg(pos);
+		return size;
+	}
+	if (whence == SEEK_SET)
+		stream->seekg(pos);
+	else if (whence == SEEK_CUR)
+		stream->seekg(pos, std::ios::cur);
+	else if (whence == SEEK_END)
+		stream->seekg(pos, std::ios::end);
+	return stream->tellg();
+}
+
+void VideoDecoder::Open(const QString& name, const QString& format, const QMap<QString, QString>& options)
+{
+	AVDictionary* opt = nullptr;
+	for (QMap<QString, QString>::const_iterator it = options.begin(); it != options.end(); ++it) {
+		av_dict_set(&opt, it.key().toLatin1().data(), it.value().toLatin1().data(), 0);
+	}
+	// av_dict_set(&options, "video_size", "640x480", 0);
+	// av_dict_set(&options, "r", "25", 0);
+
+	AVInputFormat* iformat = (AVInputFormat*)av_find_input_format(format.toLatin1().data());
+	AVDictionary** iopt = opt ? &opt : nullptr;
+
+	Open(name, iformat, iopt);
+}
+
+void VideoDecoder::Open(const QString& name, AVInputFormat* iformat, AVDictionary** options)
+{
+	if (name.isEmpty())
+		throw std::runtime_error("empty filename");
+	
+	std::string sname = name.toLatin1().data();
+	int err = 0;
+
+	AVDictionary* opts = nullptr;
+	if (options)
+		opts = *options;
+	if (sname.find(".sdp") != std::string::npos || sname.find(".SDP") != std::string::npos || sname.find("udp://") != std::string::npos || sname.find("rtp://") != std::string::npos ||
+	    sname.find("rtps://") != std::string::npos || sname.find("http://") != std::string::npos || sname.find("https://") != std::string::npos) {
+		// iformat = av_find_input_format("sdp");
+		av_dict_set(&opts, "protocol_whitelist", "file,udp,rtp,http,https,tcp,tls,crypto,httpproxy", 0);
+	}
+
+	// Open video file
+#if LIBAVFORMAT_VERSION_MAJOR > 52
+	err = avformat_open_input(&pFormatCtx, sname.c_str(), iformat, &opts);
+
+#else
+	err = av_open_input_file(&pFormatCtx, sname.c_str(), nullptr, 0, nullptr);
+#endif
+	if (err != 0) {
+		char error[1000];
+		memset(error, 0, sizeof(error));
+		av_strerror(err, error, sizeof(error));
+		vip_debug("ffmpeg error: %s\n", error);
+		throw std::runtime_error((std::string("Couldn't open file '") + sname + "'").c_str());
+	}
+
+	// Retrieve stream information
+	if (avformat_find_stream_info(pFormatCtx, nullptr) < 0)
+		throw std::runtime_error("Couldn't find stream information");
+
+	// Find the first video stream
+	videoStream = -1;
+
+#if LIBAVFORMAT_VERSION_MAJOR > 58
+	for (unsigned int i = 0; i < pFormatCtx->nb_streams; i++) {
+		if (pFormatCtx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
+			videoStream = i;
+			break;
+		}
+	}
+#else
+
+	for (unsigned int i = 0; i < pFormatCtx->nb_streams; i++)
+#if LIBAVFORMAT_VERSION_MAJOR > 52
+		if (pFormatCtx->streams[i]->codec->codec_type == AVMEDIA_TYPE_VIDEO)
+#else
+		if (pFormatCtx->streams[i]->codec->codec_type == CODEC_TYPE_VIDEO)
+#endif
+		{
+			videoStream = i;
+			break;
+		}
+#endif
+
+	if (videoStream == -1)
+		throw std::runtime_error("Didn't find a video stream");
+
+	const AVCodec* pCodec = avcodec_find_decoder(pFormatCtx->streams[videoStream]->codecpar->codec_id);
+	if (!pCodec)
+		throw std::runtime_error("Codec not found");
+	pCodecCtx = avcodec_alloc_context3(pCodec);
+	avcodec_parameters_to_context(pCodecCtx, pFormatCtx->streams[videoStream]->codecpar);
+
+	int thread_count = vipLoopThreadCount(pCodecCtx->width * pCodecCtx->height);
+	std::string sthread_count = std::to_string(thread_count);
+
+	pCodecCtx->thread_count = thread_count;
+	av_opt_set(pCodecCtx->priv_data, "threads", sthread_count.c_str(), AV_OPT_SEARCH_CHILDREN);
+	av_opt_set(pCodecCtx, "threads", sthread_count.c_str(), AV_OPT_SEARCH_CHILDREN);
+
+	// set number of thread for reading
+	pCodecCtx->thread_count = thread_count; // 4;
+	pCodecCtx->thread_type = FF_THREAD_SLICE;
+
+	// Open codec
+	int res = avcodec_open2(pCodecCtx, pCodec, nullptr);
+	if (res < 0)
+		throw std::runtime_error("Could not open codec");
+
+	// Allocate video frame
+	pFrame = av_frame_alloc();
+	if (!pFrame)
+		throw std::runtime_error("Error in avcodec_alloc_frame()");
+
+	// Initialize Context
+	if (pCodecCtx->pix_fmt == AV_PIX_FMT_NONE)
+		pCodecCtx->pix_fmt = AV_PIX_FMT_YUV420P;
+
+	m_width = pCodecCtx->width;
+	m_height = pCodecCtx->height;
+
+	read_convert = sws_getContext((int)m_width, (int)m_height, pCodecCtx->pix_fmt, (int)m_width, (int)m_height, AV_PIX_FMT_BGRA, SWS_FAST_BILINEAR | SWS_ACCURATE_RND, nullptr, nullptr, nullptr);
+	if (!read_convert) {
+		throw std::runtime_error("an error occured in sws_getContext()");
+	}
+
+	double fps1 = pFormatCtx->streams[videoStream]->r_frame_rate.num * 1.0 / pFormatCtx->streams[videoStream]->r_frame_rate.den * 1.0;
+	m_fps = pFormatCtx->streams[videoStream]->avg_frame_rate.num * 1.0 / pFormatCtx->streams[videoStream]->avg_frame_rate.den * 1.0;
+	m_use_dts = fabs(m_fps - fps1) < 1;
+	m_tech = 1 / fps1;
+	m_fps = fps1;
+	m_frame_pos = 0;
+	m_time_pos = 0;
+
+	m_total_time = (double)pFormatCtx->duration / AV_TIME_BASE;
+
+	if (IsSequential()) {
+		MoveNextFrame();
+	}
+	else {
+
+		if (m_total_time < 0.01)
+			m_total_time = ComputeTotalTime();
+
+		m_frame_count = (std::int64_t)pFormatCtx->streams[videoStream]->nb_frames;
+		if (m_frame_count == 0) {
+			m_frame_count = (std::int64_t)(m_total_time * m_fps);
+		}
+
+		MoveNextFrame();
+		SeekTime(0);
+	}
+}
+
+double VideoDecoder::ComputeTotalTime()
+{
+
+	AVPacket* p = av_packet_alloc();
+	av_seek_frame(pFormatCtx, videoStream, 0, AVSEEK_FLAG_BACKWARD);
+	int count = 0;
+	while (av_read_frame(pFormatCtx, p) == 0) {
+		if (p->stream_index == videoStream)
+			count++;
+		av_packet_unref(p);
+	}
+
+	av_seek_frame(pFormatCtx, videoStream, 0, AVSEEK_FLAG_BACKWARD);
+	av_packet_unref(p);
+	av_packet_free(&p);
+	return count / m_fps;
+}
+
+void VideoDecoder::Close()
+{
+	if (pFormatCtx) {
+
+		// Free the YUV frame
+		if (pFrame)
+			av_frame_free(&pFrame);
+
+		// Close the codec
+		if (pCodecCtx)
+			avcodec_free_context(&pCodecCtx);
+
+		// Close the video file
+		if (pFormatCtx)
+			avformat_close_input(&pFormatCtx);
+
+		if (read_convert)
+			sws_freeContext(read_convert);
+	}
+
+	pFormatCtx = nullptr;
+	pCodecCtx = nullptr;
+	pFrame = nullptr;
+	read_convert = nullptr;
+}
+
+void VideoDecoder::ToArrayValue(AVFrame* frame)
+{
+	static_assert(sizeof(VipRGB) == 4, "BGRA requires four bytes per pixel");
+
+	// Reallocate an image since previous one is used somewhere down the processing pipeline
+	if (m_image.isEmpty())
+		m_image = ArrayType(vipVector(m_height, m_width));
+	uint8_t* dst[4] = { reinterpret_cast<uint8_t*>(m_image.ptr()) };
+	int dstStride[4] = { m_width * 4 };
+
+	const int rows = sws_scale(read_convert, frame->data, frame->linesize, 0, m_height, dst, dstStride);
+	if (rows != m_height) {
+		// Handle
+		throw std::runtime_error("Incomplete BGRA frame conversion");
+	}
+
+}
+
+static int decode(AVCodecContext* dec_ctx, AVFrame* frame, int* got_frame, AVPacket* pkt)
+{
+	int used = 0;
+	if (dec_ctx->codec_type == AVMEDIA_TYPE_VIDEO || dec_ctx->codec_type == AVMEDIA_TYPE_AUDIO) {
+		used = avcodec_send_packet(dec_ctx, pkt);
+		if (used < 0 && used != AVERROR(EAGAIN) && used != AVERROR_EOF) {
+		}
+		else {
+			// if (used >= 0)
+			//	pkt->size = 0;
+			used = avcodec_receive_frame(dec_ctx, frame);
+			if (used >= 0)
+				*got_frame = 1;
+			//             if (used == AVERROR(EAGAIN) || used == AVERROR_EOF)
+			//                 used = 0;
+		}
+	}
+	return used;
+}
+
+bool VideoDecoder::MoveNextFrame(bool decode_frame)
+{
+	// AVPacket p;
+	// av_init_packet(&p);
+	AVPacket* p = av_packet_alloc();
+
+	int finish = 0;
+	while (finish == 0) {
+		av_packet_unref(p);
+
+		if (av_read_frame(pFormatCtx, p) < 0) {
+			// av_init_packet(&p);
+		}
+
+		int ret = decode(pCodecCtx, pFrame, &finish, p);
+		if (ret == AVERROR(EAGAIN))
+			continue;
+		if (ret <= 0 && pFrame->data[0] == NULL) {
+			// if (p.buf) {
+			av_packet_unref(p);
+			av_packet_free(&p);
+			//}
+			m_frame_pos = -1; // in case of error, invalidate m_frame_pos to be sure to call av_seek_frame next time
+			return false;
+		}
+	}
+
+	// Convert YUV->DRGBPixel
+	if (pFrame->data[0]) {
+		if (decode_frame)
+			ToArrayValue(pFrame);
+	}
+	else
+		return false;
+
+	m_frame_pos++;
+	m_time_pos = m_frame_pos * 1.0 * m_tech;
+	m_last_dts = pFrame->pkt_dts;
+	av_packet_unref(p);
+	av_packet_free(&p);
+	return true;
+}
+
+const VideoDecoder::ArrayType& VideoDecoder::GetFrameByNumber(std::int64_t number)
+{
+	static const ArrayType empty_image;
+	if ((std::int64_t)number + 1 == m_frame_pos)
+		return m_image;
+
+	if ((std::int64_t)number != m_frame_pos) {
+		if (number > m_frame_pos && (number - m_frame_pos) <= 8) {
+			while (m_frame_pos != number)
+				MoveNextFrame(false);
+		}
+		else
+			SeekTime(number / m_fps);
+	}
+
+	if (!MoveNextFrame())
+		return empty_image;
+	return m_image;
+}
+
+static int64_t FrameToPts(AVStream* pavStream, int64_t frame)
+{
+	return ((frame)*pavStream->r_frame_rate.den * pavStream->time_base.den) / (int64_t(pavStream->r_frame_rate.num) * pavStream->time_base.num);
+}
+
+void VideoDecoder::SeekFrame(std::int64_t pos)
+{
+	if (pos == 0) {
+		av_seek_frame(pFormatCtx, videoStream, (int64_t)(pos) * 12800ull, AVSEEK_FLAG_BACKWARD);
+		avcodec_flush_buffers(pCodecCtx);
+		m_frame_pos = 0;
+		m_time_pos = 0;
+		return;
+	}
+	if (pos + 1 == m_frame_pos)
+		return;
+
+	int64_t target_dts = 0;
+	if (!m_use_dts) {
+		// Incoherent fps (like WEST operational camera),
+		// this method gives the best result
+		target_dts = (int64_t)(((int64_t)pos - 1) * AV_TIME_BASE * m_tech);
+		if (av_seek_frame(pFormatCtx, -1, target_dts, AVSEEK_FLAG_BACKWARD) < 0)
+			return;
+	}
+	else {
+		// Generic (and usually valid) way to seek
+		target_dts = FrameToPts(pFormatCtx->streams[videoStream], (int64_t)pos - 1);
+		if (av_seek_frame(pFormatCtx, videoStream, target_dts, AVSEEK_FLAG_BACKWARD) < 0)
+			return;
+	}
+
+	avcodec_flush_buffers(pCodecCtx);
+
+	if (pos == 0)
+		return;
+
+	AVPacket* p = av_packet_alloc();
+	// av_init_packet(&p);
+
+	while (true) {
+		int finish = 0;
+		while (finish == 0) {
+			av_packet_unref(p);
+
+			if (av_read_frame(pFormatCtx, p) < 0) {
+				// av_init_packet(&p);
+			}
+
+			int ret = decode(pCodecCtx, pFrame, &finish, p);
+			if (ret == AVERROR(EAGAIN))
+				continue;
+			if (ret <= 0 && pFrame->data[0] == NULL) {
+				// if (p.buf)
+				//	av_packet_unref(&p);
+				av_packet_unref(p);
+				av_packet_free(&p);
+
+				m_frame_pos = -1; // in case of error, invalidate m_frame_pos to be sure to call av_seek_frame next time
+				return;
+			}
+		}
+
+		if (pFrame->pkt_dts >= target_dts) {
+			break;
+		}
+	}
+	// Convert YUV
+	if (pFrame->data[0])
+		ToArrayValue(pFrame);
+
+	m_frame_pos = (std::int64_t)pos;
+	m_time_pos = pos / m_fps;
+
+	av_packet_unref(p);
+	av_packet_free(&p);
 }
 
 
@@ -692,7 +1218,7 @@ VipMPEGLoader::VipMPEGLoader(QObject* parent)
   , m_sampling_time(0)
   , m_count(0)
 {
-	this->outputAt(0)->setData(QVariant::fromValue(vipToArray(QImage(10, 10, QImage::Format_ARGB32))));
+	this->outputAt(0)->setData(vipToVariant(VipNDArray(qMetaTypeId<VipRGB>(),vipVector(10,10))));
 	m_decoder = new VideoDecoder();
 }
 
@@ -770,7 +1296,7 @@ bool VipMPEGLoader::open(const QString& name, const QString& format, const QMap<
 		this->setOpenMode(VipIODevice::ReadOnly);
 
 		m_decoder->MoveNextFrame();
-		VipAnyData out = create(QVariant::fromValue(fromImage(m_decoder->GetCurrentFrame())));
+		VipAnyData out = create(vipToVariant(m_decoder->GetCurrentFrame()));
 		if (deviceType() == Sequential) {
 			out.setTime(vipGetNanoSecondsSinceEpoch());
 			out.setAttribute("Number", 0);
@@ -832,7 +1358,7 @@ bool VipMPEGLoader::open(VipIODevice::OpenModes mode)
 		this->setOpenMode(mode);
 
 		m_decoder->MoveNextFrame();
-		VipAnyData out = create(QVariant::fromValue(fromImage(m_decoder->GetCurrentFrame())));
+		VipAnyData out = create(vipToVariant(m_decoder->GetCurrentFrame()));
 		if (deviceType() == Sequential) {
 			out.setTime(vipGetNanoSecondsSinceEpoch());
 			out.setAttribute("Number", 0);
@@ -852,7 +1378,7 @@ bool VipMPEGLoader::open(VipIODevice::OpenModes mode)
 
 VipNDArray VipMPEGLoader::fromImage(const QImage& img) const
 {
-	if (m_decoder->pixelType() == AV_PIX_FMT_GRAY16LE || m_decoder->pixelType() == AV_PIX_FMT_GRAY16BE) {
+	/* if (m_decoder->pixelType() == AV_PIX_FMT_GRAY16LE || m_decoder->pixelType() == AV_PIX_FMT_GRAY16BE) {
 
 		VipNDArrayType<unsigned short> res(vipVector(img.height(), img.width()));
 		const uint* pix = (const uint*)img.bits();
@@ -872,7 +1398,8 @@ VipNDArray VipMPEGLoader::fromImage(const QImage& img) const
 		}
 
 		return vipToArray(img);
-	}
+	}*/
+	return {};
 }
 
 void VipMPEGLoader::close()
@@ -900,10 +1427,8 @@ bool VipMPEGLoader::readData(qint64 time)
 	try {
 		// temporal device (mpeg file)
 		if (deviceType() == Temporal) {
-			const QImage img = m_decoder->GetFrameByTime(time * 0.000000001);
-			VipNDArray ar = fromImage(img);
-
-			VipAnyData out = create(QVariant::fromValue(ar));
+			const auto & ar = m_decoder->GetFrameByTime(time * 0.000000001);
+			VipAnyData out = create(vipToVariant(ar));
 			outputAt(0)->setData(out);
 			return true;
 		}
@@ -914,9 +1439,8 @@ bool VipMPEGLoader::readData(qint64 time)
 					return false;
 
 				m_last_dts = m_decoder->LastReadDTS();
-				VipNDArray ar = fromImage(m_decoder->GetCurrentFrame());
-
-				VipAnyData out = create(QVariant::fromValue(ar));
+				const auto & ar = (m_decoder->GetCurrentFrame());
+				VipAnyData out = create(vipToVariant(ar));
 				out.setTime(vipGetNanoSecondsSinceEpoch());
 				out.setAttribute("Number", ++m_count);
 				outputAt(0)->setData(out);

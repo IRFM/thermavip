@@ -235,7 +235,7 @@ inline VipNDArray warpSimpleArray(const VipNDArray& ar, const VipPointVector& wa
 	if (warping.size() != ar.size())
 		return VipNDArray();
 
-	if (ar.isNumeric()) {
+	if (ar.isArithmetic()) {
 		VipNDArray out = ar;
 		switch (ar.dataType()) {
 			case QMetaType::Bool:

@@ -2094,6 +2094,9 @@ public:
 		const quint64 targetFrameId = currentFrameId;
 		commands.addSeparator();
 
+		if (maximumPaintTime == 0)
+			return;
+
 		while (thread.completedFrameId.load(std::memory_order_acquire) < targetFrameId) {
 			const auto elapsed = QDateTime::currentMSecsSinceEpoch() - startPainting;
 

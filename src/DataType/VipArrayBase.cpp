@@ -84,8 +84,6 @@ bool vipCanConvert(int from, int to)
 	return res;
 }
 
-static VipSharedHandle nullHandle = VipSharedHandle(new detail::NullHandle());
-
 static QMap<int, QMap<int, VipSharedHandle>>& tables()
 {
 	static QMap<int, QMap<int, VipSharedHandle>>* instances_ = new QMap<int, QMap<int, VipSharedHandle>>();
@@ -159,18 +157,22 @@ namespace detail
 	}
 }
 
-VipSharedHandle vipNullHandle() noexcept
+namespace detail
 {
-	// Allocated: the shared pointer that holds it releases it with delete, and it
-	// used to be given the address of a static, which delete cannot take.
-	static VipSharedHandle h = VipSharedHandle(new detail::NullHandle());
-	return h;
+	VipNDArrayHandle* _vip_internalNullHandlePtr() noexcept
+	{
+		static auto* const raw = new NullHandle();
+		return raw;
+	}
+
+	const VipSharedHandle& _vip_internalNullHandle() noexcept
+	{
+		static const auto* const shared = new VipSharedHandle(_vip_internalNullHandlePtr());
+		return *shared;
+	}
+
 }
 
-VipNDArrayHandle* vipNullHandlePtr() noexcept
-{
-	return const_cast<VipNDArrayHandle*>(vipNullHandle().constData());
-}
 
 int vipRegisterArrayType(int handle_type, int metaType, const VipSharedHandle& handle)
 {

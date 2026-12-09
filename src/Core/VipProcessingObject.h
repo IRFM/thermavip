@@ -2099,13 +2099,14 @@ protected:
 		*from_center = false;
 		return QTransform();
 	}
-
+	
 	/// @brief Create a VipAnyData containing given data. You should always use this function in #VipProcessingObject::apply() since it take care of setting the data attributes, time and source.
 	/// You might need to change the time value since it it always better to set the output data time to one of the input data time (instead of #VipProcessingObject::time() which
 	/// only returns the parent #VipProcessingPool time).
 	///
 	/// If \a initial_attributes is not empty, output data attributes will be initialized with \a initial_attributes and then merged with the processing object own attributes.
-	virtual VipAnyData create(const QVariant& data, const QVariantMap& initial_attributes = QVariantMap()) const;
+	VipAnyData create(const QVariant& data, const QVariantMap& initial_attributes = QVariantMap()) const;
+	virtual VipAnyData create(QVariant&& data, const QVariantMap& initial_attributes = QVariantMap()) const;
 
 	/// @brief When setting an output data with "outputAt(i)->setData()" , this function will be called to set the actual outut data time.
 	/// It is only overriden by #VipIODevice that must take care of possible timestamping filter.

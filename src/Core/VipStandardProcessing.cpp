@@ -1099,9 +1099,9 @@ bool VipBaseDataFusion::workOnSameObjectType() const
 	return d_data->same_object_type;
 }
 
-VipAnyData VipBaseDataFusion::create(const QVariant& data, const QVariantMap& attr) const
+VipAnyData VipBaseDataFusion::create( QVariant&& data, const QVariantMap& attr) const
 {
-	VipAnyData res = VipProcessingObject::create(data, attr);
+	VipAnyData res = VipProcessingObject::create(std::move(data), attr);
 	if (inputs().size()) {
 		qint64 time = inputs().first().time();
 		for (int i = 0; i < inputs().size(); ++i) {
@@ -1288,7 +1288,7 @@ void VipBaseDataFusion::apply()
 	// we have resampled data, now cast them
 	if (dtype) {
 		VipNDArray tmp(dtype, VipNDArrayShape());
-		bool is_numeric = tmp.isNumeric();
+		bool is_numeric = tmp.isArithmetic();
 		bool is_complex = tmp.isComplex();
 
 		QVector<VipNDArray> arrays;

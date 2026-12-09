@@ -71,6 +71,8 @@ namespace Vip
 /// Custom deleter for VipNDArrayHandle
 using VipDeleteFunction = std::function<void(void*)>;
 
+struct VipNDArrayHandle;
+
 namespace detail
 {
 
@@ -94,6 +96,8 @@ namespace detail
 	struct BaseReductor
 	{
 	};
+
+	VIP_DATA_TYPE_EXPORT VipNDArrayHandle* _vip_internalNullHandlePtr() noexcept;
 }
 
 struct VipArrayBase : public detail::NullOperand
@@ -107,14 +111,12 @@ struct VipNDArrayBase : public VipArrayBase
 {
 };
 
-
 /// Check whether template parameter is a functor expression
 template<class T>
 struct VipIsExpression
 {
 	static const bool value = std::is_base_of<detail::BaseExpression, T>::value;
 };
-
 
 /// Check whether template parameter is a reduction algorithm
 template<class T>
@@ -123,11 +125,13 @@ struct VipIsReductor
 	static const bool value = std::is_base_of<detail::BaseReductor, T>::value;
 };
 
-
-struct VipNDArrayHandle;
-
 /// Returns the global NullHandle pointer
-VIP_DATA_TYPE_EXPORT VipNDArrayHandle* vipNullHandlePtr() noexcept;
+inline const VipNDArrayHandle* vipNullHandlePtr() noexcept
+{
+	static VipNDArrayHandle* h = detail::_vip_internalNullHandlePtr();
+	return h;
+}
+
 /// Returns true if given metatype is arithmetic
 VIP_DATA_TYPE_EXPORT bool vipIsArithmetic(int data_type) noexcept;
 /// Returns true if given metatype is a complex number (either complex_d or complex_f)
@@ -253,14 +257,19 @@ struct VIP_DATA_TYPE_EXPORT VipNDArrayHandle : public QSharedData
 	virtual QTextStream& oTextStream(const VipNDArrayShape& start, const VipNDArrayShape& shape, QTextStream& stream, const QString& separator) const = 0;
 };
 
+class VipSharedHandle;
+
 namespace detail
 {
+	VIP_DATA_TYPE_EXPORT const VipSharedHandle& _vip_internalNullHandle() noexcept;
 
 	/// A null #VipNDArrayHandle, used for empty #VipNDArray.
-	struct NullHandle : public VipNDArrayHandle
+	class NullHandle : public VipNDArrayHandle
 	{
+		friend VIP_DATA_TYPE_EXPORT VipNDArrayHandle* _vip_internalNullHandlePtr() noexcept;
 		NullHandle() {}
-		NullHandle(const NullHandle&) {}
+
+	public:
 		virtual NullHandle* copy() const { return (NullHandle*)vipNullHandlePtr(); }
 		virtual void* dataPointer(const VipNDArrayShape&) const { return nullptr; }
 		virtual int handleType() const { return Null; }
@@ -281,130 +290,125 @@ namespace detail
 		virtual QDataStream& istream(const VipNDArrayShape&, const VipNDArrayShape&, QDataStream& i) { return i; }
 		virtual QTextStream& oTextStream(const VipNDArrayShape&, const VipNDArrayShape&, QTextStream& stream, const QString&) const { return stream; }
 	};
-
-	/// A shared pointer class using Copy On Write, very close to QSharedDataPointer.
-	/// The managed type must provide the copy() member function.
-	template<class U>
-	class SharedDataPointer
-	{
-		U* d;
-
-	public:
-#if QT_VERSION < QT_VERSION_CHECK(5, 14, 0)
-		VIP_ALWAYS_INLINE void detach()
-		{
-			if (d->ref.load() != 1)
-				detach_helper();
-		}
-#else
-		VIP_ALWAYS_INLINE void detach()
-		{
-			if (d->ref.loadRelaxed() != 1)
-				detach_helper();
-		}
-#endif
-		VIP_ALWAYS_INLINE U& operator*()
-		{
-			detach();
-			return *d;
-		}
-		VIP_ALWAYS_INLINE const U& operator*() const noexcept { return *d; }
-		VIP_ALWAYS_INLINE U* operator->()
-		{
-			detach();
-			return d;
-		}
-		VIP_ALWAYS_INLINE const U* operator->() const noexcept { return d; }
-		VIP_ALWAYS_INLINE operator U*()
-		{
-			detach();
-			return d;
-		}
-		VIP_ALWAYS_INLINE operator const U*() const noexcept { return d; }
-		VIP_ALWAYS_INLINE U* data()
-		{
-			detach();
-			return d;
-		}
-		VIP_ALWAYS_INLINE const U* data() const noexcept { return d; }
-		VIP_ALWAYS_INLINE const U* constData() const noexcept { return d; }
-		VIP_ALWAYS_INLINE bool unique() const noexcept { return static_cast<int>(d->ref) == 1; }
-
-		VIP_ALWAYS_INLINE bool operator==(const SharedDataPointer& other) const noexcept { return d == other.d; }
-		VIP_ALWAYS_INLINE bool operator!=(const SharedDataPointer& other) const noexcept { return d != other.d; }
-
-		inline SharedDataPointer() noexcept
-		  : d(nullptr)
-		{
-		}
-		inline ~SharedDataPointer() noexcept
-		{
-			if (d && d->handleType() != VipNDArrayHandle::Null) {
-				if (!d->ref.deref())
-					delete d;
-			}
-		}
-
-		template<class T>
-		explicit SharedDataPointer(T* data) noexcept
-		  : d(data)
-		{
-			if (d)
-				d->ref.ref();
-		}
-		inline SharedDataPointer(const SharedDataPointer& o) noexcept
-		  : d(o.d)
-		{
-			if (d)
-				d->ref.ref();
-		}
-		inline SharedDataPointer(SharedDataPointer&& o) noexcept
-		  : d(o.d)
-		{
-			o.d = vipNullHandlePtr();
-		}
-		inline SharedDataPointer& operator=(const SharedDataPointer& o)
-		{
-			if (o.d != d) {
-				if (o.d)
-					o.d->ref.ref();
-				U* old = d;
-				d = o.d;
-				if (old && old->handleType() != VipNDArrayHandle::Null && !old->ref.deref())
-					delete old;
-			}
-			return *this;
-		}
-		inline SharedDataPointer& operator=(SharedDataPointer&& o) noexcept
-		{
-			std::swap(d, o.d);
-			return *this;
-		}
-
-		inline bool operator!() const noexcept { return !d; }
-
-		inline void swap(SharedDataPointer& other) noexcept { std::swap(d, other.d); }
-
-	private:
-		void detach_helper()
-		{
-			if (d->handleType() != VipNDArrayHandle::Null) {
-				U* x = d->copy();
-				x->ref.ref();
-				if (!d->ref.deref())
-					delete d;
-				d = x;
-			}
-		}
-	};
 }
 
-/// Shared pointer type of VipNDArrayHandle using Copy On Write
-using VipSharedHandle = detail::SharedDataPointer<VipNDArrayHandle>;
+/// A shared pointer class using Copy On Write, very close to QSharedDataPointer.
+/// The managed type must provide the copy() member function.
+class VipSharedHandle
+{
+	VipNDArrayHandle* d;
+
+	static VIP_ALWAYS_INLINE VipNDArrayHandle* nullHandle() noexcept { return const_cast<VipNDArrayHandle*>(vipNullHandlePtr()); }
+	static VIP_ALWAYS_INLINE bool isNull(const VipNDArrayHandle* h) noexcept { return h == vipNullHandlePtr(); }
+
+public:
+#if QT_VERSION < QT_VERSION_CHECK(5, 14, 0)
+	VIP_ALWAYS_INLINE void detach()
+	{
+		if (d->ref.load() != 1)
+			detach_helper();
+	}
+#else
+	VIP_ALWAYS_INLINE void detach()
+	{
+		if (d->ref.loadRelaxed() != 1)
+			detach_helper();
+	}
+#endif
+	VIP_ALWAYS_INLINE VipNDArrayHandle& operator*()
+	{
+		detach();
+		return *d;
+	}
+	VIP_ALWAYS_INLINE const VipNDArrayHandle& operator*() const noexcept { return *d; }
+	VIP_ALWAYS_INLINE VipNDArrayHandle* operator->()
+	{
+		detach();
+		return d;
+	}
+	VIP_ALWAYS_INLINE const VipNDArrayHandle* operator->() const noexcept { return d; }
+	VIP_ALWAYS_INLINE VipNDArrayHandle* data()
+	{
+		detach();
+		return d;
+	}
+	VIP_ALWAYS_INLINE const VipNDArrayHandle* data() const noexcept { return d; }
+	VIP_ALWAYS_INLINE const VipNDArrayHandle* constData() const noexcept { return d; }
+	VIP_ALWAYS_INLINE bool unique() const noexcept { return static_cast<int>(d->ref) == 1; }
+	VIP_ALWAYS_INLINE bool isNull() const noexcept { return isNull(d); }
+	VIP_ALWAYS_INLINE bool operator==(const VipSharedHandle& other) const noexcept { return d == other.d; }
+	VIP_ALWAYS_INLINE bool operator!=(const VipSharedHandle& other) const noexcept { return d != other.d; }
+
+	VIP_ALWAYS_INLINE VipSharedHandle() noexcept
+	  : d(nullHandle())
+	{
+	}
+	VIP_ALWAYS_INLINE ~VipSharedHandle() noexcept
+	{
+		if (!isNull(d) && !d->ref.deref())
+			delete d;
+	}
+
+	VIP_ALWAYS_INLINE VipSharedHandle(VipNDArrayHandle* data) noexcept
+	  : d(data ? data : nullHandle())
+	{
+		if (!isNull(d))
+			d->ref.ref();
+	}
+	VIP_ALWAYS_INLINE VipSharedHandle(const VipSharedHandle& o) noexcept
+	  : d(o.d)
+	{
+		if (!isNull(d))
+			d->ref.ref();
+	}
+	VIP_ALWAYS_INLINE VipSharedHandle(VipSharedHandle&& o) noexcept
+	  : d(o.d)
+	{
+		o.d = nullHandle();
+	}
+	VIP_ALWAYS_INLINE VipSharedHandle& operator=(const VipSharedHandle& o)
+	{
+		if (o.d != d) {
+			if (!isNull(o.d))
+				o.d->ref.ref();
+			VipNDArrayHandle* old = d;
+			d = o.d;
+			if (!isNull(old) && !old->ref.deref())
+				delete old;
+		}
+		return *this;
+	}
+	VIP_ALWAYS_INLINE VipSharedHandle& operator=(VipSharedHandle&& o) noexcept
+	{
+		std::swap(d, o.d);
+		return *this;
+	}
+
+	VIP_ALWAYS_INLINE void swap(VipSharedHandle& other) noexcept { std::swap(d, other.d); }
+
+private:
+	VIP_ALWAYS_INLINE void detach_helper()
+	{
+		if (!isNull(d)) {
+			VipNDArrayHandle* x = d->copy();
+			x->ref.ref();
+			if (!d->ref.deref())
+				delete d;
+			d = x;
+		}
+	}
+};
+
+/// Returns a NullHandle
+inline const VipSharedHandle& vipNullHandle() noexcept
+{
+	static const VipSharedHandle& h = detail::_vip_internalNullHandle();
+	return h;
+}
 
 namespace detail
 {
-	template<class Stream, class T, class  = void>
+	template<class Stream, class T, class = void>
 	struct IsOstreamable : std::false_type
 	{
 	};
@@ -421,7 +425,6 @@ namespace detail
 	{
 	};
 
-
 	// helper struct
 	// special treatment for char type which is not handled properly by QDataStream
 	template<class U>
@@ -431,7 +434,7 @@ namespace detail
 		U operator()(const U& value) const
 		{
 			// Handle missing operators for char, long and unsigned long
-			if constexpr (std::is_same_v<U,char>)
+			if constexpr (std::is_same_v<U, char>)
 				(*stream) << (qint8)value;
 			else if constexpr (std::is_same_v<U, long>)
 				(*stream) << (qint32)value;
@@ -442,7 +445,6 @@ namespace detail
 			return value;
 		}
 	};
-	
 
 	template<class U>
 	struct Istream
@@ -492,30 +494,34 @@ namespace detail
 			if (opaque && own) {
 				if (deleter)
 					deleter(opaque);
-				else
-					delete[] static_cast<T*>(opaque);
+				else {
+					if (!std::is_trivially_destructible_v<T>)
+						std::destroy_n(static_cast<T*>(opaque), size);
+					free(opaque);
+				}
 			}
 			opaque = nullptr;
 		}
 
 		StdHandle() noexcept = default;
-		 
+
 		StdHandle(const StdHandle& other)
 		{
-			shape = other.shape;
-			strides = other.strides;
-			size = other.size;
-			// Never the pointer of the other one: with a size of zero the deep copy
-			// below was skipped and both handles owned the same block. The test is
-			// on the buffer as well as on the size, since a failed allocation leaves
-			// a size without a buffer.
-			opaque = nullptr;
-			if (size && other.opaque) {
-				opaque = new T[size];
-				if constexpr (std::is_trivial_v<T>)
-					memcpy(opaque, other.opaque, size * sizeof(T));
-				else
-					std::copy(static_cast<const T*>(other.opaque), static_cast<const T*>(other.opaque) + size, static_cast<T*>(opaque));
+			if (other.size && other.opaque) {
+				if ((opaque = malloc(other.size * sizeof(T)))) {
+					// Construct
+					if constexpr (!std::is_trivially_constructible_v<T> && !VipIsRgb_v<T> && !VipIsComplex_v<T>)
+						std::uninitialized_value_construct_n(static_cast<T*>(opaque), other.size);
+					// Copy
+					if constexpr (std::is_trivial_v<T> || std::is_trivially_assignable_v<T, T> || VipIsRgb_v<T> || VipIsComplex_v<T>)
+						memcpy(opaque, other.opaque, other.size * sizeof(T));
+					else
+						std::copy(static_cast<const T*>(other.opaque), static_cast<const T*>(other.opaque) + other.size, static_cast<T*>(opaque));
+
+					shape = other.shape;
+					strides = other.strides;
+					size = other.size;
+				}
 			}
 		}
 
@@ -543,9 +549,12 @@ namespace detail
 			const qsizetype new_size = vipComputeDefaultStrides<Vip::FirstMajor>(new_shape, new_strides);
 			T* new_data = nullptr;
 			if (new_size > 0) {
-				new_data = new (std::nothrow) T[new_size];
+				new_data = (T*)malloc(new_size * sizeof(T));
 				if (!new_data)
 					return false;
+				// Construct
+				if constexpr (!std::is_trivially_constructible_v<T> )
+					std::uninitialized_value_construct_n(new_data, new_size);
 			}
 
 			deleteInternal();
@@ -560,7 +569,7 @@ namespace detail
 		}
 		virtual void setOwnsData(bool o) { own = o; }
 		virtual void* opaqueForPos(void* op, const VipNDArrayShape& pos) const { return static_cast<T*>(op) + vipFlatOffset<false>(strides, pos); }
-		
+
 		virtual const char* dataName() const { return vipTypeName(qMetaTypeId<T>()); }
 		virtual qsizetype dataSize() const { return sizeof(T); }
 		virtual int dataType() const { return qMetaTypeId<T>(); }
@@ -568,7 +577,7 @@ namespace detail
 		virtual bool canImport(int data_type) const { return vipCanConvertStdTypes(data_type, qMetaTypeId<T>()) || vipCanConvert(data_type, qMetaTypeId<T>()); }
 
 		virtual size_t hashValue() const
-		{ 
+		{
 			if (opaque)
 				return vipHashBytes(opaque, size * sizeof(T));
 			return 0;
@@ -699,7 +708,7 @@ namespace detail
 		virtual QDataStream& istream(const VipNDArrayShape& _start, const VipNDArrayShape& _shape, QDataStream& i)
 		{
 			if constexpr (IsIstreamable<QDataStream, T>::value) {
-				if constexpr(std::is_same<long double, T>::value) {
+				if constexpr (std::is_same<long double, T>::value) {
 					// long double is a special case
 					Istream<long double> in;
 					in.stream = &i;
@@ -751,9 +760,6 @@ namespace detail
 	VIP_DATA_TYPE_EXPORT bool hasStandardArrayType(int metatype);
 }
 
-/// Returns a NullHandle
-VIP_DATA_TYPE_EXPORT VipSharedHandle vipNullHandle() noexcept;
-
 /// Register a new #VipSharedHandle class for given type, or a NullHandle if the type was not registered.
 VIP_DATA_TYPE_EXPORT int vipRegisterArrayType(int handleType, int metaType, const VipSharedHandle& handle);
 
@@ -766,7 +772,6 @@ VIP_DATA_TYPE_EXPORT VipSharedHandle vipCreateArrayHandle(int handleType, int me
 /// Returns a VipSharedHandle for given type, or a NullHandle if the type was not registered.
 VIP_DATA_TYPE_EXPORT VipSharedHandle vipCreateArrayHandle(int handleType, int metaType);
 
-
 template<class T>
 inline void vipRegisterStandardArrayHandle()
 {
@@ -774,7 +779,6 @@ inline void vipRegisterStandardArrayHandle()
 	if (!init.exchange(true) && !detail::hasStandardArrayType(qMetaTypeId<T>()))
 		vipRegisterArrayType(VipNDArrayHandle::Standard, qMetaTypeId<T>(), VipSharedHandle(new detail::StdHandle<T>()));
 }
-
 
 /// Returns a VipSharedHandle for given type.Register it if it has not been registered yet.
 template<class T>
@@ -882,7 +886,7 @@ namespace detail
 		virtual bool realloc(const VipNDArrayShape&) { return false; }
 		virtual int handleType() const { return View; }
 		virtual void* opaqueForPos(void* op, const VipNDArrayShape& pos) const { return handle->opaqueForPos(op, pos); }
-		
+
 		virtual const char* dataName() const { return handle->dataName(); }
 		virtual qsizetype dataSize() const { return handle->dataSize(); }
 		virtual int dataType() const { return handle->dataType(); }
@@ -924,7 +928,5 @@ namespace detail
 	};
 
 }
-
-
 
 #endif

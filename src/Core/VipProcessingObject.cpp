@@ -3897,9 +3897,9 @@ bool VipProcessingObject::wait(bool wait_for_sources, int max_milli_time)
 	return true;
 }
 
-VipAnyData VipProcessingObject::create(const QVariant& data, const QVariantMap& initial_attributes) const
+VipAnyData VipProcessingObject::create(QVariant&& data, const QVariantMap& initial_attributes) const
 {
-	VipAnyData any(data, time());
+	VipAnyData any(std::move(data), time());
 	any.setSource((qint64)this);
 	if (initial_attributes.size()) {
 		any.setAttributes(initial_attributes);
@@ -3908,6 +3908,12 @@ VipAnyData VipProcessingObject::create(const QVariant& data, const QVariantMap& 
 	else
 		any.setAttributes(d_data->parameters.attributes);
 	return any;
+}
+
+VipAnyData VipProcessingObject::create(const QVariant& data, const QVariantMap& initial_attributes) const
+{
+	QVariant v = data;
+	return create(std::move(v), initial_attributes);
 }
 
 double VipProcessingObject::processingRate() const

@@ -374,7 +374,8 @@ protected:
 
 	/// Same as #VipProcessingObject::create, but also set the output time (max time of all inputs)
 	/// and merge all inputs attributes.
-	virtual VipAnyData create(const QVariant& data, const QVariantMap& attr = QVariantMap()) const;
+	virtual VipAnyData create(QVariant&& data, const QVariantMap& attr = QVariantMap()) const;
+	using VipProcessingObject::create;
 
 	const QVector<VipAnyData>& inputs() const;
 

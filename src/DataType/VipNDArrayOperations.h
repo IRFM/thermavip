@@ -102,7 +102,7 @@ namespace detail
 				return VipSharedHandle((VipNDArrayHandle*)src);
 
 			const VipSharedHandle h = findConversion(src, metatype);
-			if (h)
+			if (h.isNull())
 				return (h);
 
 			VipSharedHandle src_handle((VipNDArrayHandle*)src);
@@ -1386,7 +1386,7 @@ QImage vipToImage(const Expr& ar)
 /// through the QImage lifetime.
 inline QImage vipToImageRef(const VipNDArray& ar)
 {
-	if (ar.shapeCount() != 2 || ar.dataType() != qMetaTypeId<VipRGB>())
+	if (ar.shapeCount() != 2 || ar.dataType() != qMetaTypeId<VipRGB>() || !ar.isUnstrided())
 		return {};
 
 	return QImage((const uchar*)ar.data(), ar.shape(1), ar.shape(0), QImage::Format_ARGB32);

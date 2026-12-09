@@ -38,14 +38,6 @@
 #include "VipResize.h"
 #include "VipEval.h"
 
-bool vipIsNullArray(const VipNDArray& ar) noexcept
-{
-	return vipIsNullArray(ar.handle());
-}
-bool vipIsNullArray(const VipNDArrayHandle* h) noexcept
-{
-	return !h || h->handleType() == VipNDArrayHandle::Null || h->dataType() == 0;
-}
 
 VipNDArrayHandle::VipNDArrayHandle() noexcept
   : size(0)
@@ -85,9 +77,9 @@ VipNDArray::VipNDArray() noexcept
 }
 
 VipNDArray::VipNDArray(VipNDArray&& other) noexcept
-  : m_handle(std::move(other.sharedHandle()))
+  : m_handle(std::move(other.m_handle))
 {
-	other.setSharedHandle(vipNullHandle());
+	//other.m_handle = vipNullHandle();
 }
 
 VipNDArray::VipNDArray(int data_type, const VipNDArrayShape& shape)
@@ -98,7 +90,7 @@ VipNDArray::VipNDArray(int data_type, const VipNDArrayShape& shape)
 void VipNDArray::import(const void* ptr, int data_type, const VipNDArrayShape& shape)
 {
 	VipSharedHandle h = vipCreateArrayHandle(VipNDArrayHandle::Standard, data_type, const_cast<void*>(ptr), shape, VipDeleteFunction());
-	if (!h)
+	if (h.isNull())
 		return;
 
 	this->setSharedHandle(h);
