@@ -31,6 +31,8 @@
 
 #include "QThreadOpenGLWidget.h"
 
+#include <chrono>
+#include <condition_variable>
 #include <mutex>
 #include <functional>
 #include <memory>
@@ -90,7 +92,7 @@
 #endif
 
 // Size in bytes of a CommandBatch
-#define COMMAND_SIZE (4096 * 8)
+#define COMMAND_SIZE (1024 * 8)
 
 //
 // Items stored as paint commands
@@ -735,7 +737,7 @@ public:
 		static_assert(val_size >= 8, "");
 
 		if (tail + val_size > tail_end - 1) {
-			finish = true;
+			// The queue seals this batch when it links its successor.
 			// Returns false if no more room
 			return false;
 		}
@@ -1023,6 +1025,9 @@ class CommandQueue
 	QRectF bRect; // exact bounding rectangle
 	QRectF eRect; // estimated bounding rectangle
 	QMutex lock;  // mutex
+	// Only the live rendering queue has a waiting consumer.
+	QWaitCondition* const workReady;
+	bool stopped = false;
 
 	template<class T>
 	bool emplaceBackSlow(int type, T&& cmd)
@@ -1030,7 +1035,11 @@ class CommandQueue
 		CommandBatch* c = makeCommand();
 		c->pushBack(type, std::forward<T>(cmd));
 		std::lock_guard<QMutex> ll(lock);
+		if (end.prev != &end)
+			end.prev->finish = true;
 		c->insert(end.prev);
+		if (workReady)
+			workReady->wakeOne();
 		//++count;
 		return true;
 	}
@@ -1045,7 +1054,7 @@ class CommandQueue
 	}
 
 public:
-	ALWAYS_INLINE CommandQueue() noexcept {}
+	explicit CommandQueue(QWaitCondition* ready = nullptr) noexcept : workReady(ready) {}
 	ALWAYS_INLINE ~CommandQueue() noexcept { clear(); }
 	// ALWAYS_INLINE int size() const noexcept { return count.load(std::memory_order_relaxed); }
 	ALWAYS_INLINE bool empty() const noexcept { return end.next == &end; }
@@ -1096,6 +1105,8 @@ public:
 			end.prev->finish = true;
 		s->insert(end.prev);
 		c->insert(end.prev);
+		if (workReady)
+			workReady->wakeOne();
 	}
 
 	int popFrontUntilSeparator()
@@ -1171,20 +1182,43 @@ public:
 		destroyCommand(last_sep);
 		return res + 1;
 	}
-
-	BaseCommandBatch* popCommandFront() noexcept
+	
+	// One consumer. A producer-owned tail is present even between frames.
+	BaseCommandBatch* waitPop(const std::atomic<bool>* interrupt = nullptr, bool atFrameStart = false)
 	{
-		// Extract the first batch of commands and return it
-
-		std::lock_guard<QMutex> ll(lock);
-		if (end.next != &end && end.next->finish) {
-			invalidateRects();
-			BaseCommandBatch* c = end.next;
-			c->erase();
-			// count -= (int)c->count;
-			return c;
+		std::unique_lock<QMutex> guard(lock);
+		while (!stopped && !(interrupt && interrupt->load(std::memory_order_acquire))) {
+			if (end.next != &end && end.next->finish.load(std::memory_order_acquire)) {
+				if (atFrameStart) {
+					// Prune after waking, when we can see all queued frames.
+					guard.unlock();
+					popFrontUntilSeparator();
+					guard.lock();
+					atFrameStart = false;
+					continue;
+				}
+				invalidateRects();
+				auto* batch = end.next;
+				batch->erase();
+				return batch;
+			}
+			workReady->wait(&lock);
 		}
 		return nullptr;
+	}
+
+	void interruptSurface(std::atomic<bool>& flag)
+	{
+		std::lock_guard<QMutex> guard(lock);
+		flag.store(true, std::memory_order_release);
+		workReady->wakeOne();
+	}
+
+	void stopConsumer()
+	{
+		std::lock_guard<QMutex> guard(lock);
+		stopped = true;
+		workReady->wakeOne();
 	}
 
 	void apply(QPainter* p, QPaintRecord::Optimizations opt, const QTransform& worldMatrix)
@@ -1704,9 +1738,11 @@ public:
 		QThreadOpenGLWidget* parent{ nullptr };
 		CommandQueue* commands{ nullptr };
 
-		QMutex lock;
-		QWaitCondition cond;
-		std::atomic<quint64> completedFrameId{ 0 };
+		using Clock = std::chrono::steady_clock;
+		std::mutex completionMutex;
+		std::condition_variable completion;
+		quint64 completedFrameId = 0;
+		bool exited = false;
 		std::atomic<QOpenGLContext*> context{ nullptr };
 		std::atomic<int> glerror{ 0 };
 
@@ -1714,29 +1750,40 @@ public:
 		QOffscreenSurface surface;
 		QImage bufferImage;
 
-		ALWAYS_INLINE void wait_for(int ms)
+		void waitForStartup()
 		{
-			std::lock_guard<QMutex> ll(lock);
-			cond.wait(&lock, ms);
+			std::unique_lock<std::mutex> guard(completionMutex);
+			completion.wait(guard, [&] { return context.load() || exited; });
+		}
+
+		void waitForFrame(quint64 frameId, Clock::time_point start, uint budget)
+		{
+			std::unique_lock<std::mutex> guard(completionMutex);
+			auto done = [&] { return completedFrameId >= frameId || exited; };
+			if (budget == UINT_MAX)
+				completion.wait(guard, done);
+			else
+				completion.wait_until(guard, start + std::chrono::milliseconds(budget), done);
+		}
+
+		void signalExit()
+		{
+			std::lock_guard<std::mutex> guard(completionMutex);
+			exited = true;
+			completion.notify_all();
 		}
 
 		void purgeCommands(BaseCommandBatch* cmd)
 		{
-			if (cmd)
+			// A surface interruption has released surfaceEvent before draining.
+			// Wait for the separator even if the surface is still unavailable.
+			while (cmd || (cmd = commands->waitPop())) {
+				const bool last = cmd->isSeparator();
 				destroyCommand(cmd);
-			cmd = commands->popCommandFront();
-			if (!cmd || !cmd->isSeparator()) {
-				// Purge remaining commands
-				do {
-					if (cmd)
-						destroyCommand(cmd);
-					cmd = commands->popCommandFront();
-					if (!cmd)
-						wait_for(1);
-				} while ((!cmd || !cmd->isSeparator()) && window.load(std::memory_order_relaxed));
+				if (last)
+					break;
+				cmd = nullptr;
 			}
-			if (cmd)
-				destroyCommand(cmd);
 		}
 
 		virtual void run()
@@ -1748,9 +1795,14 @@ public:
 			if (!thread_context.create()) {
 				qWarning("QOpenGLContext::create() returned false");
 				glerror.store(CreateFailed);
+				signalExit();
 				return;
 			}
-			context.store(&thread_context);
+			{
+				std::lock_guard<std::mutex> guard(completionMutex);
+				context.store(&thread_context);
+				completion.notify_all();
+			}
 
 			bool first = true;
 			QSize surface_size;
@@ -1761,12 +1813,9 @@ public:
 			while (OpenGLWindow* v = window.load(std::memory_order_relaxed)) {
 
 				// retrieve commands
-				commands->popFrontUntilSeparator();
-				BaseCommandBatch* cmd = commands->popCommandFront();
-				if (!cmd) {
-					wait_for(1);
-					continue;
-				}
+				BaseCommandBatch* cmd = commands->waitPop(nullptr, true);
+				if (!cmd)
+					break;
 
 				ClipRect clip;
 
@@ -1899,32 +1948,26 @@ public:
 								cmd->command()->apply(&p, clip.options, QTransform(), parent, !offscreenRendering);
 								destroyCommand(cmd);
 							}
-							cmd = commands->popCommandFront();
-							if (!cmd || !cmd->isSeparator()) {
-								// Apply remaining commands
-								do {
-									// The GUI requests teardown before waiting for surfaceEvent.
-									// Release GL use before unlocking, then drain without the lock.
-									if (!offscreenRendering && v->surfaceTeardownRequested.load(std::memory_order_acquire)) {
-										glerror.store(WindowDestroyed);
-										p.end();
-										screenFbo.reset();
-										thread_context.doneCurrent();
+							for (;;) {
+								cmd = commands->waitPop(offscreenRendering ? nullptr : &v->surfaceTeardownRequested);
+								if (!cmd) {
+									glerror.store(WindowDestroyed);
+									p.end();
+									captureFbo.reset();
+									screenFbo.reset();
+									thread_context.doneCurrent();
+									if (guard.owns_lock())
 										guard.unlock();
-										purgeCommands(cmd);
-										goto publish;
-									}
-									if (cmd) {
-										cmd->command()->apply(&p, clip.options);
-										destroyCommand(cmd);
-									}
-									cmd = commands->popCommandFront();
-									if (!cmd)
-										wait_for(1);
-								} while ((!cmd || !cmd->isSeparator()) && window.load(std::memory_order_relaxed));
-							}
-							if (cmd)
+									purgeCommands(nullptr);
+									goto publish;
+								}
+								if (cmd->isSeparator()) {
+									destroyCommand(cmd);
+									break;
+								}
+								cmd->command()->apply(&p, clip.options);
 								destroyCommand(cmd);
+							}
 
 							p.end();
 						}
@@ -1959,14 +2002,16 @@ public:
 				}
 
 			publish:
-				completedFrameId.store(clip.frameId, std::memory_order_release);
-				cond.notify_one();
+				std::lock_guard<std::mutex> completed(completionMutex);
+				completedFrameId = clip.frameId;
+				completion.notify_all();
 			}
 			if (screenFbo && thread_context.makeCurrent(&surface)) {
 				screenFbo.reset();
 				thread_context.doneCurrent();
 			}
 			context.store(nullptr);
+			signalExit();
 		}
 	};
 
@@ -1976,14 +2021,15 @@ public:
 
 	RenderingThread thread;
 	PicturePaintEngine<OpenGLWindow> trueEngine;
-	CommandQueue commands;
+	QWaitCondition workReady;
+	CommandQueue commands{ &workReady };
 	QTransform tr;
 	QPointF center;
 	QThreadOpenGLWidget* widget{ nullptr };
 	int inRendering{ 0 };
 
 	qint64 lastRequestActive{ 0 };
-	qint64 startPainting{ 0 };
+	RenderingThread::Clock::time_point startPainting;
 	uint maximumPaintTime{ 0 };
 	quint64 currentFrameId = 0;
 
@@ -1993,8 +2039,7 @@ public:
 	template<class T>
 	void emplaceBack(CommandBatch::Type cmd_type, T&& value)
 	{
-		if (commands.emplaceBack(cmd_type, std::forward<T>(value)))
-			thread.cond.notify_one();
+		commands.emplaceBack(cmd_type, std::forward<T>(value));
 	}
 	ALWAYS_INLINE auto back() noexcept { return commands.back(); }
 	ALWAYS_INLINE auto backType() noexcept { return commands.backType(); }
@@ -2022,7 +2067,13 @@ public:
 	~OpenGLWindow()
 	{
 		removeEventFilter(widget);
+		stopWorker();
+	}
+
+	void stopWorker()
+	{
 		thread.window.store(nullptr);
+		commands.stopConsumer();
 		thread.wait();
 	}
 
@@ -2043,7 +2094,7 @@ public:
 		widget->updateParent();
 
 		// Store the start time
-		startPainting = QDateTime::currentMSecsSinceEpoch();
+		startPainting = RenderingThread::Clock::now();
 
 		// Init
 		trueEngine.d_device_rect = QRectF();
@@ -2097,14 +2148,7 @@ public:
 		if (maximumPaintTime == 0)
 			return;
 
-		while (thread.completedFrameId.load(std::memory_order_acquire) < targetFrameId) {
-			const auto elapsed = QDateTime::currentMSecsSinceEpoch() - startPainting;
-
-			if (elapsed > maximumPaintTime)
-				return;
-
-			thread.wait_for(1);
-		}
+		thread.waitForFrame(targetFrameId, startPainting, maximumPaintTime);
 	}
 
 	QPaintEngine* paintEngine() const { return const_cast<PicturePaintEngine<OpenGLWindow>*>(&trueEngine); }
@@ -2151,8 +2195,7 @@ void QThreadOpenGLWidget::init(bool show_widget)
 	d_data->window = new OpenGLWindow(this, d_data->surfaceFormat);
 	d_data->widget = QWidget::createWindowContainer(d_data->window, this);
 
-	while (!d_data->window->thread.context.load() && d_data->window->thread.glerror.load() == 0)
-		std::this_thread::yield();
+	d_data->window->thread.waitForStartup();
 
 	d_data->widget->move(0, 0);
 	d_data->widget->resize(this->size());
@@ -2214,10 +2257,8 @@ QThreadOpenGLWidget::~QThreadOpenGLWidget()
 
 void QThreadOpenGLWidget::shutdownRendering()
 {
-	if (d_data->window && d_data->window->thread.window.load()) {
-		d_data->window->thread.window.store(nullptr);
-		d_data->window->thread.wait();
-	}
+	if (d_data->window)
+		d_data->window->stopWorker();
 }
 
 QPaintEngine* QThreadOpenGLWidget::paintEngine() const
@@ -2420,7 +2461,7 @@ bool QThreadOpenGLWidget::eventFilter(QObject* watched, QEvent* event)
 				else if (evt->surfaceEventType() == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed) {
 					// Signal before locking so a renderer waiting for GUI-produced
 					// commands can end its painter and release the surface.
-					d_data->window->surfaceTeardownRequested.store(true, std::memory_order_release);
+					d_data->window->commands.interruptSurface(d_data->window->surfaceTeardownRequested);
 					std::scoped_lock<QMutex> guard(d_data->window->surfaceEvent);
 					d_data->window->surfaceAlive = false;
 				}

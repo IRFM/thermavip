@@ -39,6 +39,7 @@
 #include "VipImageProcessing.h"
 
 #include <limits>
+#include <memory>
 
 #include <qapplication.h>
 #include <qthread.h>
@@ -378,6 +379,7 @@ public:
 	VipInterval interval;
 	VipInterval validInterval;
 	VipImageData precomputed;
+	QImage rgbView; // A read-only view of this frame's owned RGB array.
 
 };
 
@@ -676,6 +678,10 @@ QRectF VipPlotRasterData::boundingRect() const
 
 const QImage& VipPlotRasterData::image() const
 {
+	// Keep the reference returned to callers in the item's display cache.
+	const VipRasterData raster = rawData();
+	if (raster.d_data && !raster.d_data->rgbView.isNull())
+		d_data->imageData.image = raster.d_data->rgbView;
 	return d_data->imageData.image;
 }
 
@@ -776,24 +782,27 @@ void VipPlotRasterData::draw(QPainter* painter, const VipCoordinateSystemPtr& m)
 	bool use_bypass = !bypass.isEmpty() && computeArrayRect(raster) == bypass.arrayRect;
 
 	if (!use_bypass) {
-		if (VipPlotItemData::data().isNull() && !d_data->imageData.image.isNull()) {
-			// directly draw imageData
-			QRectF src = d_data->imageRect & VipInterval::toRect(VipAbstractScale::scaleIntervals(axes()));
-			dst = m->transform(src);
-			rect = d_data->imageRect;
-			d_data->imageData.arrayRect = (rect);
-			d_data->imageData.srcImageRect = (src);
-			d_data->imageData.dstPolygon = (dst);
+		if (raster.d_data && !raster.d_data->rgbView.isNull()) {
+			const QImage& frame = raster.d_data->rgbView;
+			rect = raster.boundingRect();
+			const QRectF visible = rect & VipInterval::toRect(VipAbstractScale::scaleIntervals(axes()));
+			dst = m->transform(visible);
+			const QRectF src = visible.translated(-rect.topLeft());
+			d_data->imageData.image = frame;
+			d_data->imageData.arrayRect = rect;
+			d_data->imageData.srcImageRect = src;
+			d_data->imageData.dstPolygon = dst;
 			painter->setRenderHint(QPainter::SmoothPixmapTransform, renderHints() & QPainter::Antialiasing);
 			drawBackground(raster, painter, m, rect, dst);
 
 			if (d_data->applyCorrections()) {
-				QImage img = d_data->imageData.image.convertToFormat(QImage::Format_ARGB32);
+				// Corrections write into a detached display buffer, never the source.
+				QImage img = frame.copy();
 				VipAdjustImage::apply((VipRGB*)img.bits(), img.width() * img.height(), d_data->contrast, d_data->brightness, d_data->gamma);
-				VipPainter::drawImage(painter, d_data->imageData.dstPolygon, img, d_data->imageData.srcImageRect);
-			} 
+				VipPainter::drawImage(painter, dst, img, src);
+			}
 			else
-				VipPainter::drawImage(painter, d_data->imageData.dstPolygon, d_data->imageData.image, d_data->imageData.srcImageRect);
+				VipPainter::drawImage(painter, dst, frame, src);
 		}
 		else {
 			VipInterval inter;
@@ -965,8 +974,13 @@ bool VipPlotRasterData::computeImage(const VipRasterData& raster,
 				return false;
 
 			QRect im_rect(0, 0, qMin(dst_rect.width(), (int)extracted_rect.width()), qMin(dst_rect.height(), (int)extracted_rect.height()));
-			if (out.width() != im_rect.width() || out.height() != im_rect.height())
-				out = QImage(im_rect.width(), im_rect.height(), QImage::Format_ARGB32);
+			VipAxisColorMap* axis_map = colorMap();
+			// A queued draw may still share out. Mapping replaces every pixel,
+			// so allocate fresh storage instead of copying the previous frame.
+			if (out.size() != im_rect.size() || (axis_map && !out.isDetached()))
+				out = QImage(im_rect.size(), QImage::Format_ARGB32);
+			if (out.isNull())
+				return false;
 
 			const VipNDArray* tarray = &tmp;
 			if (tmp.shape() != vipVector(im_rect.height(), im_rect.width())) {
@@ -977,7 +991,7 @@ bool VipPlotRasterData::computeImage(const VipRasterData& raster,
 				tarray = &tmp_array;
 			}
 
-			if (VipAxisColorMap* axis_map = colorMap()) {
+			if (axis_map) {
 				const VipColorMap* map = axis_map->colorMap();
 				map->applyColorMap(interval, *tarray, (QRgb*)out.bits());
 
@@ -1013,7 +1027,8 @@ QRectF VipPlotRasterData::drawLegend(QPainter* painter, const QRectF& r, int // 
 	painter->setBrush(QBrush());
 	painter->setPen(QPen());
 	painter->drawRect(square);
-	painter->drawImage(square, d_data->imageData.image, QRectF(0, 0, d_data->imageData.image.width(), d_data->imageData.image.height()));
+	const QImage& frame = image();
+	painter->drawImage(square, frame, frame.rect());
 	return square;
 }
 
@@ -1026,18 +1041,18 @@ void VipPlotRasterData::updateInternal(bool dirty_color_scale)
 
 QVariant VipPlotRasterData::data() const
 {
-	QVariant v = VipPlotItemData::data();
-	// directly return imageData
-	if (v.isNull() && !d_data->imageData.image.isNull())
-		return QVariant::fromValue(VipRasterData(vipToArray(d_data->imageData.image), d_data->imageRect.topLeft()));
-	return v;
+	return VipPlotItemData::data();
 }
 
-static void cleanupNDArray(void* info)
+static QImage rgbImageView(const VipNDArray& pixels)
 {
-	VipNDArray* ar = static_cast<VipNDArray*>(info);
-	if (ar)
-		delete ar;
+	// A recorded draw command may outlive both the plot item and its current frame.
+	auto owner = std::make_unique<VipNDArray>(pixels);
+	QImage image(static_cast<const uchar*>(pixels.constData()), int(pixels.shape(1)), int(pixels.shape(0)),
+		     QImage::Format_ARGB32, [](void* p) { delete static_cast<VipNDArray*>(p); }, owner.get());
+	if (!image.isNull())
+		owner.release(); // The last QImage sharing these pixels releases the array.
+	return image;
 }
 
 void VipPlotRasterData::setData(const QVariant& v)
@@ -1053,12 +1068,6 @@ void VipPlotRasterData::setData(const QVariant& v)
 		ctype = current.dataType();
 		carray = current.isArray();
 	}
-	else if (!d_data->imageRect.isEmpty()) {
-		// null current data: imageData
-		crect = d_data->imageRect;
-		ctype = qMetaTypeId<VipRGB>();
-		carray = true;
-	}
 
 	VipRasterData _new;
 	if (v.userType() == qMetaTypeId<VipNDArray>())
@@ -1072,49 +1081,25 @@ void VipPlotRasterData::setData(const QVariant& v)
 	int ntype = _new.dataType();
 	d_data->empty_data = _new.isEmpty();
 
-	// reset intervals
-	// d_data->dataInterval = d_data->dataValidInterval = VipInterval();
-
-	if (!d_data->empty_data && carray && _new.isArray() && ctype == ntype && crect == nrect) {
-
-		bool update_colorscale = true;
-
-		// direct copy
-
-		const VipNDArray _ne = _new.extract(_new.boundingRect());
-		if (ntype == qMetaTypeId<VipRGB>()) {
-			// direct copy to imageData
-			{
-				Locker locker(*dataLock());
-
-				if (_ne.isUnstrided()) {
-					if (!_ne.isView()) {
-						// No copy branch
-						QImage img((const uint8_t*)_ne.data(), (int)_ne.shape(1), (int)_ne.shape(0), QImage::Format_ARGB32, cleanupNDArray, new VipNDArray(_ne));
-						d_data->imageData = VipImageData(img);
-					}
-					else {
-						// Copy
-						const QImage qne = vipToImageRef(_ne);
-						if (d_data->imageData.image.size() != qne.size()) 
-							d_data->imageData = VipImageData(QImage(qne.width(), qne.height(), QImage::Format_ARGB32));
-						
-						memcpy(d_data->imageData.image.bits(), qne.bits(), qne.width() * qne.height() * 4);
-					}
-				}
-				else {
-					// Copy strided
-					QSize size( (int) _ne.shape(1), (int) _ne.shape(0));
-					if (d_data->imageData.image.size() != size) 
-						d_data->imageData = VipImageData(QImage(size.width(), size.height(), QImage::Format_ARGB32));
-					_ne.convert(d_data->imageData.image.bits(), qMetaTypeId<VipRGB>(), _ne.shape(), vipVector(_ne.shape(1),1) );
-				}
-			}
-			// reset internal data so that data() returns imageData
-			setInternalData(QVariant());
-			update_colorscale = false;
+	const bool sameArray = !d_data->empty_data && carray && _new.isArray() && ctype == ntype && crect == nrect;
+	const bool rgb = !d_data->empty_data && _new.isArray() && ntype == qMetaTypeId<VipRGB>();
+	if (rgb && _new.d_data->rgbView.isNull()) {
+		const VipNDArray& input = static_cast<const ArrayConverter*>(_new.d_data->converter)->getArray();
+		// Copy borrowed views. The typed array also packs strided input when necessary.
+		const VipNDArrayType<VipRGB, 2> pixels(input.isView() ? input.copy() : input);
+		if (!pixels.isEmpty() &&
+		    pixels.shape(0) <= (std::numeric_limits<int>::max)() && pixels.shape(1) <= (std::numeric_limits<int>::max)()) {
+			// Publish both representations in one raster. Never modify a shared incoming raster.
+			_new = VipRasterData(pixels, nrect.topLeft());
+			_new.d_data->rgbView = rgbImageView(pixels);
 		}
+	}
+
+	if (sameArray) {
+		if (rgb)
+			setInternalData(QVariant::fromValue(_new));
 		else {
+			const VipNDArray _ne = _new.extract(nrect);
 			dataLock()->lock();
 			const QRectF bounding = current.boundingRect();
 			const VipNDArray _cur = current.extract(bounding);
@@ -1165,12 +1150,6 @@ void VipPlotRasterData::setData(const QVariant& v)
 			}
 			setInternalData(QVariant::fromValue(current));
 		}
-
-		// update and mark color scale as dirty if needed
-		if (QThread::currentThread() == qApp->thread())
-			updateInternal(update_colorscale);
-		else
-			QMetaObject::invokeMethod(this, "updateInternal", Qt::QueuedConnection, Q_ARG(bool, update_colorscale));
 	}
 	else {
 		d_data->empty_data = false;
@@ -1179,15 +1158,13 @@ void VipPlotRasterData::setData(const QVariant& v)
 			d_data->imageRect = nrect;
 			Q_EMIT imageRectChanged(nrect);
 		}
-
-		// TEST
-		bool update_colorscale = (_new.dataType() != qMetaTypeId<VipRGB>());
-		// update and mark color scale as dirty if needed
-		if (QThread::currentThread() == qApp->thread())
-			updateInternal(update_colorscale);
-		else
-			QMetaObject::invokeMethod(this, "updateInternal", Qt::QueuedConnection, Q_ARG(bool, update_colorscale));
 	}
+
+	const bool updateColorscale = ntype != qMetaTypeId<VipRGB>();
+	if (QThread::currentThread() == qApp->thread())
+		updateInternal(updateColorscale);
+	else
+		QMetaObject::invokeMethod(this, "updateInternal", Qt::QueuedConnection, Q_ARG(bool, updateColorscale));
 }
 
 QString VipPlotRasterData::imageValue(const QPoint& im_pos) const
