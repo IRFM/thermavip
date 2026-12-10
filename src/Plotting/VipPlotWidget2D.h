@@ -911,6 +911,17 @@ public:
 	/// @brief Returns the are inner rectangle, i.e. the canvas area
 	QRectF innerRect() const;
 
+	/// @brief Set the plot area width on height ratio.
+	/// This ensures that the plotting area always keep the same aspect ratio, whatever are the scale values.
+	/// The ratio is in scale unit (not item or scene's unit). This espacially usefull to set an aspect ratio
+	/// of 1 when both left and bottom scales have the same unit.
+	/// The ratio must be > 0 and does not work for VipImageArea2D.
+	/// Set the vipNan() to disable (or call removeWidthOnHeightRatio())
+	void setWidthOnHeightRatio(double w_on_h);
+	double widthOnHeightRatio() const;
+	bool hasWidthOnHeightRatio() const;
+	void removeWidthOnHeightRatio();
+
 protected:
 	bool internalRemoveScale(VipAbstractScale* scale);
 	virtual double titleOffset() const;

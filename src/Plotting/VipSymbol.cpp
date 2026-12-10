@@ -1037,13 +1037,13 @@ void VipSymbol::drawSymbols(QPainter* painter, const QPointF* points, int numPoi
 	// could generate scalable vectors
 
 	if (is_raster || VipPainter::roundingAlignment(painter)) {
-		if (d_data->cache.policy == VipSymbol::Cache) {
+		if (d_data->cache.policy == VipSymbol::Cache) 
 			useCache = true;
-		}
-		else if (d_data->cache.policy == VipSymbol::AutoCache) {
+		else if (d_data->cache.policy == VipSymbol::AutoCache) 
 			useCache = !VipPainter::isVectoriel(painter);
-		}
 	}
+	else if (d_data->cache.policy == VipSymbol::AutoCache && VipPainter::isOpenGL(painter))
+		useCache = true;
 
 	if (useCache) {
 		double pen_w = 0;
@@ -1081,6 +1081,7 @@ void VipSymbol::drawSymbols(QPainter* painter, const QPointF* points, int numPoi
 			}
 		}
 		painter->setRenderHints(hints);
+
 	}
 	else {
 		renderSymbols(painter, points, numPoints);

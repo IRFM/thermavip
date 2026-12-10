@@ -1272,6 +1272,7 @@ public:
 	VipProcessingObject::Info info;
 	VipPyObjectPtr type;
 	VipPyObject object;
+	QPointer<QObject> widget;
 
 	QStringList inputs, multi_inputs, properties, multi_properties, outptus, multi_outputs;
 
@@ -1292,6 +1293,30 @@ VipPyWrapperIODevice::VipPyWrapperIODevice(QObject* parent)
 VipPyWrapperIODevice::~VipPyWrapperIODevice() 
 {
 	close();
+	if (d_data->widget)
+		QMetaObject::invokeMethod(d_data->widget, "close");
+}
+
+QObject* VipPyWrapperIODevice::widget()
+{
+	if (d_data->widget)
+		return d_data->widget;
+
+	VipPyClearError clear;
+	VipGILLocker lock;
+	VipPyError::clear();
+
+	auto ret = d_data->object.callMember("widget");
+	if (!ret)
+		return nullptr;
+	if (VipPyError err = VipPyError(compute_error_t{}))
+		return nullptr;
+	QObject * obj = vipQObjectFromPython(ret);
+	if (obj && obj->isWidgetType()) {
+		d_data->widget = obj;
+		connect(obj, SIGNAL(destroyed(QObject*)), this, SLOT(deleteLater()));
+	}
+	return obj;
 }
 
 const VipPyObject& VipPyWrapperIODevice::processingObject() const noexcept
@@ -1590,6 +1615,7 @@ bool VipPyWrapperIODevice::open(VipIODevice::OpenModes mode)
 
 	setSize(size);
 	setOpenMode(mode);
+	widget();
 	return true;
 }
 
@@ -1710,6 +1736,19 @@ bool VipPyWrapperIODevice::readData(qint64 time)
 	if (VipPyError err = VipPyError(compute_error_t{})) {
 		setLastError();
 		return false;
+	}
+
+	if (d_data->widget) {
+		QMetaObject::invokeMethod(
+		  this,
+		  [this, time]() {
+			  VipPyClearError clear;
+			  VipGILLocker lock;
+			  VipPyError::clear();
+			  this->d_data->object.callMember("read", QVariantList() << time);
+		  },
+		  Qt::QueuedConnection);
+		return true;
 	}
 
 	d_data->object.callMember("read", QVariantList() << time);

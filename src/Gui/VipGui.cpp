@@ -1559,6 +1559,14 @@ VipDisplayObject* vipCreateDisplayFromData(const VipAnyData& any, VipAbstractPla
 			curve->formatItem(curve->item(), any, true);
 			res = curve;
 		}
+		else if (any.data().canConvert<VipScatterPointVector>()) {
+			VipDisplayScatterPoints* curve = new VipDisplayScatterPoints();
+			curve->inputAt(0)->setData(any);
+			curve->item()->setData(any.data());
+			curve->setItemSuppressable(true);
+			curve->formatItem(curve->item(), any, true);
+			res = curve;
+		}
 		else if (any.data().userType() == qMetaTypeId<VipNDArray>()) {
 			VipDisplayImage* curve = new VipDisplayImage();
 			curve->inputAt(0)->setData(any);

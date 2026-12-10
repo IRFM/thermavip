@@ -506,6 +506,7 @@ static QVariant display(const QVariantList& lst, const QVariantMap& kwargs) // c
 						const auto& p = data_or_path[i];
 						auto d = createDevice(p);
 						if (auto* dev = d.value<VipIODevice*>()) {
+
 							if (vipCreatePlayersFromProcessing(dev, vtk).isEmpty()) {
 								delete dev;
 								return error("unable to open device on VTK player");
@@ -636,9 +637,9 @@ static QVariant display(const QVariantList& lst, const QVariantMap& kwargs) // c
 						if (ret.userType() != 0)
 							return ret;
 
-						int type = any.data().userType();
-						if (!(type == qMetaTypeId<VipPointVector>() || type == qMetaTypeId<VipIntervalSampleVector>()))
-							return error("unsupported data for plot player");
+						//int type = any.data().userType();
+						//if (!(type == qMetaTypeId<VipPointVector>() || type == qMetaTypeId<VipIntervalSampleVector>()))
+						//	return error("unsupported data for plot player");
 
 						if (auto* res = findAnyResource(plot, any.name()))
 							res->setAnyData(any);
@@ -721,6 +722,21 @@ static QVariant display(const QVariantList& lst, const QVariantMap& kwargs) // c
 		}
 		auto d = createDevice(p);
 		if (auto* dev = d.value<VipIODevice*>()) {
+
+			// A VipIODevice wrapping a widget
+			if (auto* widget = qobject_cast<QWidget*>(static_cast<VipPyWrapperIODevice*>(dev)->widget())) {
+				if (new_player) {
+					delete widget;
+					return error("cannot open widget in existing player");
+				}
+
+				VipWidgetPlayer* pl = new VipWidgetPlayer(widget);
+				new_player = pl;
+				dev->setParent(vipGetMainWindow()->displayArea()->currentDisplayPlayerArea()->processingPool());
+				continue;
+			}
+
+			// Any VipIODevice
 			auto lst = vipCreatePlayersFromProcessing(dev, new_player);
 			if (lst.size() != 1) {
 				qDeleteAll(lst);
@@ -1361,6 +1377,25 @@ static QVariant playerToolBar(int player)
 	if (!pl)
 		return error("invalid player id");
 	return vipToVariant(pl->playerToolBar());
+}
+
+static QVariant aspect_ratio(int player)
+{
+	VipPlotPlayer* pl = qobject_cast <VipPlotPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+	return static_cast<VipPlotArea2D*>(pl->viewer()->area())->widthOnHeightRatio();
+}
+static QVariant set_aspect_ratio(int player, double width_on_height)
+{
+	VipPlotPlayer* pl = qobject_cast<VipPlotPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+	if (width_on_height <= 0)
+		return error("invalid aspect ratio (must be > 0)");
+
+	static_cast<VipPlotArea2D*>(pl->viewer()->area())->setWidthOnHeightRatio(width_on_height);
+	return {};
 }
 
 static QVariant currentPlayer()
@@ -2663,6 +2698,8 @@ static int registerFunctions()
 	vipRegisterFunction(vipMakeFunctionObject(setStyleSheet, "set_stylesheet"));
 
 	vipRegisterFunction(vipMakeFunctionObject(resize_rows_columns, "resize_workspace"));
+	vipRegisterFunction(vipMakeFunctionObject(aspect_ratio, "aspect_ratio"));
+	vipRegisterFunction(vipMakeFunctionObject(set_aspect_ratio, "set_aspect_ratio"));
 	vipRegisterFunction(vipMakeFunctionObject(playerToolBar, "player_tool_bar"));
 	vipRegisterFunction(vipMakeFunctionObject(player_as_image, "player_as_image"));
 	vipRegisterFunction(vipMakeFunctionObject(player_color_map, "player_color_map"));
@@ -3119,3 +3156,92 @@ int _py_device_type(uint64_t addr)
 	}
 	return (int)dev->deviceType();
 }
+
+
+
+
+
+
+#include "VipPlotScatter.h"
+
+static VipPyObject& importThermavip()
+{
+	static VipPyObject thermavip = VipPyObject::import("Thermavip");
+	return thermavip;
+}
+
+static VipPyObject& pyScatterPointVectorType()
+{
+	static VipPyObject inst = importThermavip().getMember("VipScatterPointVector");
+	return inst;
+}
+
+static QVariant vipScatterPointVectorFromPython(void* object)
+{
+
+	const VipPyObject obj(object);
+
+	if (!obj.isOfType(pyScatterPointVectorType()))
+		return QVariant();
+
+	const VipNDArrayType<double> x = obj.getMember("x").toVariant().value<VipNDArray>().toDouble();
+	const VipNDArrayType<double> y = obj.getMember("y").toVariant().value<VipNDArray>().toDouble();
+	const auto values = obj.getMember("values").toVariant().value<QVariantList>();
+	VipPyError::clear();
+	if (x.shapeCount() != 1 || y.shapeCount() != 1 || x.shape(0) != y.shape(0)) {
+		return QVariant::fromValue(VipErrorData("invalid x and y shapes"));
+	}
+	if (values.size() && values.size() != x.shape(0))
+		return QVariant::fromValue(VipErrorData("invalid values shape"));
+	
+	VipScatterPointVector ret;
+	for (qsizetype i = 0; i < x.shape(0); ++i) {
+		VipScatterPoint p;
+		p.position = VipPoint(x(i), y(i));
+		if (!values.isEmpty()) {
+			const auto& v = values[i];
+			if (v.userType() == QMetaType::QString)
+				p.text = v.toString();
+			else
+				p.value = v.toDouble();
+		}
+		ret.push_back(p);
+	}
+	return vipToVariant(ret);
+}
+
+static void* vipScatterPointVectorToPython(const QVariant& var)
+{
+	if (var.userType() != qMetaTypeId<VipScatterPointVector>())
+		return nullptr;
+
+	const VipScatterPointVector obj = var.value<VipScatterPointVector>();
+	VipNDArrayType<double> x(vipVector(obj.size()));
+	VipNDArrayType<double> y(vipVector(obj.size()));
+	QVariantList values;
+
+	double* _x = x.data();
+	double* _y = y.data();
+	for (qsizetype i = 0; i < obj.size(); ++i) {
+		_x[i] = obj[i].position.x();
+		_y[i] = obj[i].position.y();
+		if (!obj[i].text.isEmpty())
+			values.push_back(obj[i].text);
+		else
+			values.push_back(obj[i].value);
+	}
+	auto* ret = pyScatterPointVectorType().callMember("__call__", QVariantList() << vipToVariant(VipNDArray(x)) << vipToVariant(VipNDArray(y)) << vipToVariant(values)).release();
+	if (!ret) {
+		vip_debug("%s\n", VipPyError(compute_error_t{}).toString().toLatin1().data());
+	}
+	return ret;
+}
+
+
+static int registerConverters()
+{
+	vipRegisterToVariantConverter(vipScatterPointVectorFromPython);
+	vipRegisterToPythonConverter(vipScatterPointVectorToPython);
+	return 0;
+}
+static int _registerConverters = vipStaticInit("registerConverters", registerConverters);

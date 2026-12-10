@@ -32,6 +32,7 @@
 #include "QThreadOpenGLWidget.h"
 
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <mutex>
 #include <functional>
@@ -44,6 +45,7 @@
 #include <utility>
 
 #include <QPicture>
+#include <QVarLengthArray>
 #include <qapplication.h>
 #include <qboxlayout.h>
 #include <qcolor.h>
@@ -110,16 +112,110 @@ static ALWAYS_INLINE QRectF itemBoundingRect(const TiledPixmapItem& it) noexcept
 	return it.rect;
 }
 
+struct PixmapPlacement
+{
+	QRectF rect;
+	QRectF src;
+
+	bool drawsWholePixmapAtPoint(const QPixmap& pm) const { return rect.size() == src.size() && pm.size() == src.size().toSize() && src.topLeft() == QPointF(0, 0); }
+
+	void draw(QPainter* painter, const QPixmap& pm) const
+	{
+		if (drawsWholePixmapAtPoint(pm))
+			painter->drawPixmap(rect.topLeft(), pm);
+		else
+			painter->drawPixmap(rect, pm, src);
+	}
+
+	QPainter::PixmapFragment fragment(const QPixmap& pm) const
+	{
+		if (drawsWholePixmapAtPoint(pm)) {
+			// The point overload draws the complete pixmap at its logical size.
+			const qreal scale = 1 / pm.devicePixelRatio();
+			const QPointF halfSize(pm.width() * scale / 2, pm.height() * scale / 2);
+			return QPainter::PixmapFragment::create(rect.topLeft() + halfSize, QRectF(pm.rect()), scale, scale);
+		}
+		return QPainter::PixmapFragment::create(rect.center(), src, rect.width() / src.width(), rect.height() / src.height());
+	}
+
+	bool canUseFragment(const QPixmap& pm) const { return !rect.isEmpty() && !src.isEmpty() && QRectF(pm.rect()).contains(src); }
+};
+
 struct PixmapItem
 {
-	// QPixmap item
-	QRectF rect;
 	QPixmap pixmap;
-	QRectF src;
+	PixmapPlacement first;
+	QVector<PixmapPlacement> more;
+
+	bool append(const QPixmap& pm, const PixmapPlacement& placement)
+	{
+		// Bound the work and temporary vertex storage submitted in one draw.
+		constexpr int maxFragments = INT_MAX; // 256;
+		if (more.size() >= maxFragments - 1 || pixmap.cacheKey() != pm.cacheKey() || pixmap.devicePixelRatio() != pm.devicePixelRatio() || pm.isQBitmap() || !placement.canUseFragment(pm) ||
+		    (more.isEmpty() && !first.canUseFragment(pm)))
+			return false;
+		more.append(placement);
+		return true;
+	}
+
+	// With nearest filtering the two GL paths can choose different texels
+	// at half-texel ties. Only batch exact pixel mappings in that mode.
+	static bool mapsTexelsToPixels(const QPainter::PixmapFragment& f, const QTransform& device)
+	{
+		if (device.m11() * f.scaleX != 1 || device.m22() * f.scaleY != 1)
+			return false;
+		const QPointF origin = device.map(QPointF(f.x - f.width * f.scaleX / 2, f.y - f.height * f.scaleY / 2));
+		return origin.x() == std::floor(origin.x()) && origin.y() == std::floor(origin.y()) && f.sourceLeft == std::floor(f.sourceLeft) && f.sourceTop == std::floor(f.sourceTop);
+	}
+
+	bool drawFragments(QPainter* painter, GLint& maxTextureSize) const
+	{
+		if (painter->paintEngine()->type() != QPaintEngine::OpenGL2 || !painter->paintEngine()->isExtended() || painter->compositionMode() != QPainter::CompositionMode_SourceOver)
+			return false;
+
+		// Qt may downscale oversized textures in its fragment path. Preserve
+		// the original drawPixmap behavior for those, including source crops.
+		if (!maxTextureSize) {
+			if (auto* ctx = QOpenGLContext::currentContext())
+				ctx->functions()->glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+		}
+		if (pixmap.width() > maxTextureSize || pixmap.height() > maxTextureSize)
+			return false;
+
+		const bool smooth = painter->testRenderHint(QPainter::SmoothPixmapTransform);
+		const QTransform device = painter->deviceTransform();
+		// Different triangulations can round filtered samples differently
+		// along a rotated edge. Keep these on the single-pixmap path.
+		if (device.type() > QTransform::TxScale || device.m11() <= 0 || device.m22() <= 0)
+			return false;
+		QVarLengthArray<QPainter::PixmapFragment, 32> fragments(more.size() + 1);
+		for (int i = 0; i < fragments.size(); ++i) {
+			const auto& placement = i ? more[i - 1] : first;
+			fragments[i] = placement.fragment(pixmap);
+			if (!smooth && !mapsTexelsToPixels(fragments[i], device))
+				return false;
+		}
+		painter->drawPixmapFragments(fragments.constData(), int(fragments.size()), pixmap);
+		return true;
+	}
+
+	void draw(QPainter* painter, bool batch, GLint& maxTextureSize) const
+	{
+		if (batch && !more.isEmpty() && drawFragments(painter, maxTextureSize))
+			return;
+
+		first.draw(painter, pixmap);
+		for (const auto& placement : more)
+			placement.draw(painter, pixmap);
+	}
 };
+
 static ALWAYS_INLINE QRectF itemBoundingRect(const PixmapItem& it) noexcept
 {
-	return it.rect;
+	QRectF bounds = it.first.rect;
+	for (const auto& placement : it.more)
+		bounds = bounds.united(placement.rect);
+	return bounds;
 }
 
 struct ImageItem
@@ -214,23 +310,29 @@ struct StaticVector
 		vec.push_back(std::forward<U>(v));
 		++count;
 	}
+
 	template<class U>
-	ALWAYS_INLINE void append(const StaticVector<U>& vec)
+	void append(const U* values, int n)
 	{
-		for (const U& v : vec)
-			pushBack(v);
-	}
-	template<class U>
-	ALWAYS_INLINE void append(StaticVector<U>&& vec)
-	{
-		for (U& v : vec)
-			pushBack(std::move(v));
-	}
-	template<class U>
-	ALWAYS_INLINE void append(const U* vec, int count)
-	{
-		for (int i = 0; i < count; ++i)
-			pushBack(vec[i]);
+		if (n <= 0)
+			return;
+
+		if (n == 1) {
+			pushBack(*values);
+			return;
+		}
+
+		const auto oldCount = count;
+		const auto newCount = oldCount + n;
+
+		vec.resize(newCount);
+		T* dst = vec.data();
+
+		if (oldCount == 1)
+			dst[0] = std::move(one);
+
+		std::copy_n(values, n, dst + oldCount);
+		count = newCount;
 	}
 };
 
@@ -801,6 +903,7 @@ public:
 			return ret;
 
 		const bool vectoriel = isVectoriel(p);
+		GLint maxTextureSize = 0;
 
 		Entry e = begin();
 		while (e.value) {
@@ -834,11 +937,7 @@ public:
 					p->drawTiledPixmap(pix.rect, pix.pixmap, pix.pos);
 				} break;
 				case DrawPixmap: {
-					const PixmapItem& item = *static_cast<PixmapItem*>(e.value);
-					if (item.rect.size() == item.src.size() && item.pixmap.size() == item.src.size().toSize() && item.src.topLeft() == QPointF(0, 0))
-						p->drawPixmap(item.rect.topLeft(), item.pixmap);
-					else
-						p->drawPixmap(item.rect, item.pixmap, item.src);
+					static_cast<const PixmapItem*>(e.value)->draw(p, opt.testFlag(QPaintRecord::BatchCommands), maxTextureSize);
 				} break;
 				case DrawImage: {
 					const ImageItem& item = *static_cast<ImageItem*>(e.value);
@@ -1054,7 +1153,10 @@ class CommandQueue
 	}
 
 public:
-	explicit CommandQueue(QWaitCondition* ready = nullptr) noexcept : workReady(ready) {}
+	explicit CommandQueue(QWaitCondition* ready = nullptr) noexcept
+	  : workReady(ready)
+	{
+	}
 	ALWAYS_INLINE ~CommandQueue() noexcept { clear(); }
 	// ALWAYS_INLINE int size() const noexcept { return count.load(std::memory_order_relaxed); }
 	ALWAYS_INLINE bool empty() const noexcept { return end.next == &end; }
@@ -1062,6 +1164,17 @@ public:
 	ALWAYS_INLINE int lastCount() noexcept { return (int)getLast()->count; }
 	ALWAYS_INLINE auto back() noexcept { return getLast()->back(); }
 	ALWAYS_INLINE auto backType() noexcept { return getLast()->backType(); }
+
+	bool appendPixmap(const QPixmap& pm, const PixmapPlacement& placement)
+	{
+		if (lastCount() == 0 || backType() != CommandBatch::DrawPixmap)
+			return false;
+		auto* item = static_cast<PixmapItem*>(back().value);
+		if (!item->append(pm, placement))
+			return false;
+		invalidateRects();
+		return true;
+	}
 
 	void clear()
 	{
@@ -1182,7 +1295,7 @@ public:
 		destroyCommand(last_sep);
 		return res + 1;
 	}
-	
+
 	// One consumer. A producer-owned tail is present even between frames.
 	BaseCommandBatch* waitPop(const std::atomic<bool>* interrupt = nullptr, bool atFrameStart = false)
 	{
@@ -1407,7 +1520,10 @@ public:
 	{
 		if (!d_enable || discard(r))
 			return;
-		d_device->emplaceBack(CommandBatch::DrawPixmap, PixmapItem{ r, pm, sr });
+		const PixmapPlacement placement{ r, sr };
+		if (batchCommands() && d_device->commands.appendPixmap(pm, placement))
+			return;
+		d_device->emplaceBack(CommandBatch::DrawPixmap, PixmapItem{ pm, placement, {} });
 	}
 	virtual void drawPoints(const QPointF* points, int pointCount)
 	{

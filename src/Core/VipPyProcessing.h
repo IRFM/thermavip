@@ -294,6 +294,9 @@ public:
 	VipPyWrapperIODevice(QObject* parent = nullptr);
 	~VipPyWrapperIODevice();
 
+	/// @brief Returns the IO device widget (if any)
+	QObject* widget();
+
 	const VipPyObject& processingObject() const noexcept;
 	const VipPyObjectPtr& processingClass() const noexcept;
 

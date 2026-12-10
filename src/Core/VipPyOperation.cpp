@@ -365,6 +365,7 @@ static QStringList listPyDir(const QString& dir)
 	return res;
 }
 
+
 // tells if PyFinalize() has been called
 static bool __python_closed = false;
 

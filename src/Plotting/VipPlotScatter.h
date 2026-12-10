@@ -39,7 +39,10 @@
 struct VipScatterPoint
 {
 	VipPoint position;
+	// Sample value, used to draw the symbol text if it contains the '#value' string.
 	double value{ 0 };
+	// Sample text, replace generic symbol text is not empty
+	QString text;
 };
 
 using VipScatterPointVector = VipCircularVector<VipScatterPoint>;

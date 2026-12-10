@@ -230,6 +230,26 @@ class VipIntervalSampleVector:
             self.intervals = None
             self.values = None
 
+class VipScatterPointVector:
+    """Scatter points for open(). Each sample has a x and y ccordinate, and an optional value.
+    The value could be either an arithmetic value or a string.
+    """
+    def __init__(self, x=None, y=None, values = None):
+        if x is not None and y is not None:
+            if len(x) != len(y):
+                raise RuntimeError("x and y shape mismatch")
+            self.x = np.array(x)
+            self.y = np.array(y)
+        else:
+            self.x = None
+            self.y = None
+
+        if values is not None:
+            self.values = list(values)
+            if self.x is not None and len(self.x) != len(self.values):
+                raise RuntimeError("invalid values length")
+        else:
+            self.values = None
 
 def __call_thermavip_fun(name, args, kwargs={}):
     """Dispatch name and the supplied arguments through
@@ -452,6 +472,20 @@ class VipPlayer:
         For a stacked plot, canvas identifies the vertically stacked index from the top.
         """
         return call_thermavip_fun("y_scale", (self.__id,canvas))
+
+    @property
+    def aspect_ratio(self):
+        """Return the plot player aspect ratio.
+        The aspect ratio is the ratio width/height in scale unit that the plotting area must respect.
+        """
+        return call_thermavip_fun("aspect_ratio", (self.__id,)) 
+
+    @aspect_ratio.setter
+    def aspect_ratio(self, val):
+        """Set the plot player aspect ratio.
+        The aspect ratio is the ratio width/height in scale unit that the plotting area must respect.
+        """
+        return call_thermavip_fun("set_aspect_ratio", (self.__id, val)) 
 
     def zoom(self, x1, x2, y1 , y2 , canvas = 0):
         """

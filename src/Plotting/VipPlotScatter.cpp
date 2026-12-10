@@ -367,7 +367,12 @@ void VipPlotScatter::draw(QPainter* painter, const VipCoordinateSystemPtr& m) co
 			sym.setBrushColor(color(vec[i].value, default_color));
 		sym.drawSymbol(painter, rect.center());
 
-		if (!d_data->text.isEmpty()) {
+		if (!vec[i].text.isEmpty()) {
+			VipText t = vec[i].text;
+			t.setTextStyle(d_data->text.textStyle());
+			VipPainter::drawText(painter, t, textTransform(), textTransformReference(), textDistance(), textPosition(), textAlignment(), rect);
+		}
+		else if (!d_data->text.isEmpty()) {
 			VipText t = d_data->text;
 			t.replace("#value", vec[i].value);
 			VipPainter::drawText(painter, t, textTransform(), textTransformReference(), textDistance(), textPosition(), textAlignment(), rect);

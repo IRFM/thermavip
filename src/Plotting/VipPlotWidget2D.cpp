@@ -3643,6 +3643,7 @@ public:
 	VipAxisBase* xBottom;
 	QRectF innerRect, outerRect;
 	QList<VipAxisBase*> axes;
+	double width_on_height_ratio = vipNan();
 };
 
 static bool registerVipPlotArea2D = vipSetKeyWordsForClass(&VipPlotArea2D::staticMetaObject);
@@ -3739,8 +3740,176 @@ QRectF VipPlotArea2D::innerRect() const
 	return d_data->innerRect;
 }
 
+void VipPlotArea2D::setWidthOnHeightRatio(double w_on_h)
+{
+	
+	if (w_on_h > 0) {
+		if (d_data->width_on_height_ratio != w_on_h) {
+			d_data->width_on_height_ratio = w_on_h;
+			recomputeGeometry();
+		}
+	}
+}
+double VipPlotArea2D::widthOnHeightRatio() const
+{
+	return d_data->width_on_height_ratio;
+}
+bool VipPlotArea2D::hasWidthOnHeightRatio() const
+{
+	return !vipIsNan(d_data->width_on_height_ratio);
+}
+void VipPlotArea2D::removeWidthOnHeightRatio()
+{
+	d_data->width_on_height_ratio = vipNan();
+}
+
 void VipPlotArea2D::recomputeGeometry(bool recompute_aligned_areas)
 {
+	if (!vipIsNan(d_data->width_on_height_ratio) && bottomAxis() && leftAxis() &&!qobject_cast<VipImageArea2D*>(this)) {
+
+		QRectF visualized_image_rect;
+		auto x_inter = bottomAxis()->scaleDiv().bounds();
+		auto y_inter = leftAxis()->scaleDiv().bounds();
+		visualized_image_rect.setLeft(x_inter.minValue());
+		visualized_image_rect.setRight(x_inter.maxValue());
+		visualized_image_rect.setTop(y_inter.minValue());
+		visualized_image_rect.setBottom(y_inter.maxValue());
+		visualized_image_rect = visualized_image_rect.normalized();
+
+		QRectF inner_rect = innerRect();
+		QRectF outer_rect = outerRect();
+
+		double left_axis = (inner_rect.left() - outer_rect.left());
+		double top_axis = (inner_rect.top() - outer_rect.top());
+		double right_axis = (outer_rect.right() - inner_rect.right());
+		double bottom_axis = (outer_rect.bottom() - inner_rect.bottom());
+
+		QRectF scene_rect = boundingRect(); // visualizedSceneRect();
+		QRectF usable_scene_rect = scene_rect;
+		usable_scene_rect.setLeft(usable_scene_rect.left() + left_axis);
+		usable_scene_rect.setTop(usable_scene_rect.top() + top_axis);
+		usable_scene_rect.setRight(usable_scene_rect.right() - right_axis);
+		usable_scene_rect.setBottom(usable_scene_rect.bottom() - bottom_axis);
+
+		// Find rectangle inside visualized_image_rect fitting given aspect ratio
+		double w = visualized_image_rect.width();
+		double h = w / d_data->width_on_height_ratio;
+		if (h > visualized_image_rect.height()) {
+			h = visualized_image_rect.height();
+			w = h * d_data->width_on_height_ratio;
+		}
+		QRectF im_bounding_rect;
+		im_bounding_rect.setLeft(visualized_image_rect.left() + (visualized_image_rect.width() - w) / 2.);
+		im_bounding_rect.setWidth(w);
+		im_bounding_rect.setTop(visualized_image_rect.top() + (visualized_image_rect.height() - h) / 2.);
+		im_bounding_rect.setHeight(h);
+
+		QRectF requested_rect = visualized_image_rect;
+
+		if (requested_rect.left() < im_bounding_rect.left())
+			requested_rect.setLeft(im_bounding_rect.left());
+		if (requested_rect.right() > im_bounding_rect.right())
+			requested_rect.setRight(im_bounding_rect.right());
+		if (requested_rect.top() < im_bounding_rect.top())
+			requested_rect.setTop(im_bounding_rect.top());
+		if (requested_rect.bottom() > im_bounding_rect.bottom())
+			requested_rect.setBottom(im_bounding_rect.bottom());
+
+		double scene_w_on_h = usable_scene_rect.width() / usable_scene_rect.height();
+		double image_w_on_h = requested_rect.width() / requested_rect.height();
+
+		//
+		// if necessary, expand the requested rect width or height to show more pixels
+		//
+		if (scene_w_on_h > image_w_on_h) {
+			double missing_pixels = im_bounding_rect.width() - requested_rect.width();
+			if (missing_pixels > 0) {
+				// we can enlarge the width to show more pixels
+
+				// the height dictate the image pixel size
+				double im_pixel_size = usable_scene_rect.height() / requested_rect.height();
+				double requested_width = requested_rect.width() * im_pixel_size;
+				double additional_pixels = qMin(missing_pixels, (usable_scene_rect.width() - requested_width) / im_pixel_size);
+				// adjust requested rect width
+				requested_rect.setLeft(requested_rect.left() - additional_pixels / 2);
+				requested_rect.setRight(requested_rect.right() + additional_pixels / 2);
+				if (requested_rect.left() < im_bounding_rect.left())
+					requested_rect.moveLeft(im_bounding_rect.left());
+				else if (requested_rect.right() > im_bounding_rect.right())
+					requested_rect.moveRight(im_bounding_rect.right());
+			}
+		}
+		else {
+			double missing_pixels = im_bounding_rect.height() - requested_rect.height();
+			if (missing_pixels > 0) {
+				// we can enlarge the height to show more pixels
+
+				// the width dictate the image pixel size
+				double im_pixel_size = usable_scene_rect.width() / requested_rect.width();
+				double requested_height = requested_rect.height() * im_pixel_size;
+				double additional_pixels = qMin(missing_pixels, (usable_scene_rect.height() - requested_height) / im_pixel_size);
+				// adjust requested rect height
+				requested_rect.setTop(requested_rect.top() - additional_pixels / 2);
+				requested_rect.setBottom(requested_rect.bottom() + additional_pixels / 2);
+				if (requested_rect.top() < im_bounding_rect.top())
+					requested_rect.moveTop(im_bounding_rect.top());
+				else if (requested_rect.bottom() > im_bounding_rect.bottom())
+					requested_rect.moveBottom(im_bounding_rect.bottom());
+			}
+		}
+
+		// if requested rect englobes image rect, try to reduce its size by fitting to the imag rect width/height
+		if (requested_rect.width() > im_bounding_rect.width() && requested_rect.height() > im_bounding_rect.height()) {
+			double request_w_on_h = requested_rect.width() / requested_rect.height();
+			double im_w_on_h = im_bounding_rect.width() / im_bounding_rect.height();
+			if (request_w_on_h > im_w_on_h) {
+				// reduce width
+				double new_width = requested_rect.height() * im_w_on_h;
+				new_width = qMax(new_width, im_bounding_rect.width());
+				requested_rect.setLeft(im_bounding_rect.center().x() - new_width / 2);
+				requested_rect.setRight(im_bounding_rect.center().x() + new_width / 2);
+			}
+			else {
+				// reduce height
+				double new_height = requested_rect.width() / im_w_on_h;
+				new_height = qMax(new_height, im_bounding_rect.height());
+				requested_rect.setTop(im_bounding_rect.center().y() - new_height / 2);
+				requested_rect.setBottom(im_bounding_rect.center().y() + new_height / 2);
+			}
+		}
+
+		//
+		// now, place the requested rect inside the scene rect
+		//
+
+		image_w_on_h = requested_rect.width() / requested_rect.height();
+		if (scene_w_on_h > image_w_on_h) {
+			usable_scene_rect.setLeft(usable_scene_rect.left() + (usable_scene_rect.width() - usable_scene_rect.height() * image_w_on_h) / 2);
+			usable_scene_rect.setWidth(usable_scene_rect.height() * image_w_on_h);
+		}
+		else {
+			usable_scene_rect.setTop(usable_scene_rect.top() + (usable_scene_rect.height() - usable_scene_rect.width() / image_w_on_h) / 2);
+			usable_scene_rect.setHeight(usable_scene_rect.width() / image_w_on_h);
+		}
+		usable_scene_rect.setLeft(usable_scene_rect.left() - left_axis);
+		usable_scene_rect.setTop(usable_scene_rect.top() - top_axis);
+		usable_scene_rect.setRight(usable_scene_rect.right() + right_axis);
+		usable_scene_rect.setBottom(usable_scene_rect.bottom() + bottom_axis);
+		scene_rect = scene_rect & usable_scene_rect;
+
+		// update area scales
+		this->bottomAxis()->setScale(requested_rect.left(), requested_rect.right());
+		this->leftAxis()->setScale(requested_rect.bottom(), requested_rect.top());
+
+		// update area geometry
+		if (scene_rect.isValid() ) {
+			// this->blockSignals(true);
+			this->setMargins(scene_rect);
+			// this->blockSignals(false);
+			this->update();
+		}
+	}
+
 	if (titleAxis()->titleInside()) {
 		double spacing = topAxis()->isVisible() ? topAxis()->boundingRect().height() : 0;
 		if (topAxis()->constScaleDraw()->hasComponent(VipScaleDraw::Backbone))

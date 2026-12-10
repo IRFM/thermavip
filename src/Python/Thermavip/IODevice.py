@@ -81,12 +81,24 @@ class VipIODevice(VipProcessingObject):
             return filename.index(type(self).__name__ + ":") == 0
         except:
             return False
+
+    def widget(self):
+        """It is possible to create devices hwich sole purpose is to display
+        a kind of "temporal" widget. For that, you need to reimplement this
+        function to return a proper widget that will be used as player, and
+        this device should not have inputs or outputs. The read() member purpose
+        is to update the widget.
+
+        The VipIODevice will then become the link between the workspace time line
+        and the widget. 
+        """
+        return None
         
     def tool_bar(self):
         """Return a new QToolBar for editing this device in a player, or None by
         default.
         """
-        pass
+        return None
     
     def tool_bar_address(self) -> int:
         """Return the cached toolbar address, recreating the toolbar if needed. Return
