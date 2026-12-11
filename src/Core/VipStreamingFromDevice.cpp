@@ -63,7 +63,7 @@ namespace detail
 						closest = generator->m_device->firstTime();
 					}
 					else {
-						vipSleep(2);
+						vipSleep(1);
 						continue;
 					}
 				}

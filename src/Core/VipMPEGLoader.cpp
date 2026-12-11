@@ -1040,7 +1040,7 @@ void VideoDecoder::ToArrayValue(AVFrame* frame)
 		m_builder.init(vipVector(m_height, m_width));
 	m_image.clear();
 	m_image = m_builder.make();
-
+	
 	uint8_t* dst[4] = { reinterpret_cast<uint8_t*>(m_image.ptr()) };
 	int dstStride[4] = { m_width * 4 };
 

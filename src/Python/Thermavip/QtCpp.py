@@ -30,10 +30,19 @@ def qobject_address(obj) -> int:
             raise RuntimeError("The C++ QObject wrapper is no longer valid")
 
         # Shiboken can expose multiple C++ instances for one Python object.
-        addresses = {int(p) for p in api.getCppPointer(obj) if p}
-        if len(addresses) != 1:
-            raise ValueError("Cannot identify a unique native QObject address")
-        return addresses.pop()
+        # addresses = {int(p) for p in api.getCppPointer(obj) if p}
+        # if len(addresses) != 1:
+        #     raise ValueError("Cannot identify a unique native QObject address")
+        # return addresses.pop()
+
+        # With some shiboken versions (e.g. 6.8 on Windows) getCppPointer returns
+        # several entries for multiple-inheritance types such as QWidget
+        # (QObject + QPaintDevice). The first one is the QObject base.
+        addresses = [int(p) for p in api.getCppPointer(obj) if p]
+        if not addresses:
+            raise ValueError("Cannot identify a native QObject address")
+        return addresses[0]
+
 
     raise TypeError("Expected a PyQt5, PyQt6, PySide2, or PySide6 QObject")
 
