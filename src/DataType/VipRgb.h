@@ -48,10 +48,10 @@ struct VipRgb
 {
 	static_assert(std::is_same_v<T, quint8> || std::is_same_v<T, float>);
 	typedef T value_type;
-	T b = 0;
-	T g = 0;
-	T r = 0;
-	T a = 0;
+	T b;
+	T g;
+	T r;
+	T a;
 
 	VipRgb() noexcept = default;
 
@@ -123,15 +123,15 @@ struct alignas(alignof(QRgb)) VipRgb<quint8>
 {
 	typedef quint8 value_type;
 #if Q_BYTE_ORDER == Q_LITTLE_ENDIAN
-	quint8 b{ 0 };
-	quint8 g{ 0 };
-	quint8 r{ 0 };
-	quint8 a{ 0 };
+	quint8 b;
+	quint8 g;
+	quint8 r;
+	quint8 a;
 #else
-	quint8 a{ 0 };
-	quint8 r{ 0 };
-	quint8 g{ 0 };
-	quint8 b{ 0 };
+	quint8 a;
+	quint8 r;
+	quint8 g;
+	quint8 b;
 #endif
 
 	VipRgb() noexcept = default;
@@ -163,7 +163,7 @@ struct alignas(alignof(QRgb)) VipRgb<quint8>
 
 	template<class U>
 	VipRgb(const VipRgb<U>& other) noexcept
-	  : VipRgb(other.template clamp<quint8>(0,255))
+	  : VipRgb(other.template clamp<quint8>(0, 255))
 	{
 	}
 
@@ -673,7 +673,6 @@ int vipBlack(const VipRgb<T>& v)
 {
 	return v.toQColor().black();
 }
-
 
 template<class T>
 static inline bool vipIsNan(const VipRgb<T>& v) noexcept

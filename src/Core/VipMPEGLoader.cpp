@@ -1,4 +1,5 @@
 #include "VipMPEGLoader.h"
+#include "VipNDArrayBuilder.h"
 
 #ifdef _MSC_VER
 #pragma warning(disable : 4996)
@@ -678,7 +679,6 @@ double VideoDecoder::GetFps() const
 	return m_fps;
 }*/
 
-
 int init_libavcodec()
 {
 	avdevice_register_all();
@@ -787,6 +787,7 @@ protected:
 	double ComputeTotalTime();
 	void ToArrayValue(AVFrame* frame);
 
+	VipNDArrayBuilder<VipRGB> m_builder;
 	VipNDArrayType<VipRGB, 2> m_image;
 	double m_current_time = 0;
 	int m_width = 0;
@@ -813,7 +814,7 @@ VideoDecoder::~VideoDecoder()
 {
 	Close();
 }
-
+/*
 static int avReadFile(void* in, uint8_t* outbuf, int buf_size)
 {
 	auto* stream = static_cast<std::istream*>(in);
@@ -840,7 +841,7 @@ static int64_t avSeekFile(void* in, int64_t pos, int whence)
 		stream->seekg(pos, std::ios::end);
 	return stream->tellg();
 }
-
+*/
 void VideoDecoder::Open(const QString& name, const QString& format, const QMap<QString, QString>& options)
 {
 	AVDictionary* opt = nullptr;
@@ -860,7 +861,7 @@ void VideoDecoder::Open(const QString& name, AVInputFormat* iformat, AVDictionar
 {
 	if (name.isEmpty())
 		throw std::runtime_error("empty filename");
-	
+
 	std::string sname = name.toLatin1().data();
 	int err = 0;
 
@@ -1035,8 +1036,11 @@ void VideoDecoder::ToArrayValue(AVFrame* frame)
 	static_assert(sizeof(VipRGB) == 4, "BGRA requires four bytes per pixel");
 
 	// Reallocate an image since previous one is used somewhere down the processing pipeline
-	if (m_image.isEmpty())
-		m_image = ArrayType(vipVector(m_height, m_width));
+	if (m_builder.shape() != vipVector(m_height, m_width))
+		m_builder.init(vipVector(m_height, m_width));
+	m_image.clear();
+	m_image = m_builder.make();
+
 	uint8_t* dst[4] = { reinterpret_cast<uint8_t*>(m_image.ptr()) };
 	int dstStride[4] = { m_width * 4 };
 
@@ -1045,7 +1049,6 @@ void VideoDecoder::ToArrayValue(AVFrame* frame)
 		// Handle
 		throw std::runtime_error("Incomplete BGRA frame conversion");
 	}
-
 }
 
 static int decode(AVCodecContext* dec_ctx, AVFrame* frame, int* got_frame, AVPacket* pkt)
@@ -1209,8 +1212,6 @@ void VideoDecoder::SeekFrame(std::int64_t pos)
 	av_packet_free(&p);
 }
 
-
-
 VipMPEGLoader::VipMPEGLoader(QObject* parent)
   : VipTimeRangeBasedGenerator(parent)
   , m_thread(this)
@@ -1218,7 +1219,7 @@ VipMPEGLoader::VipMPEGLoader(QObject* parent)
   , m_sampling_time(0)
   , m_count(0)
 {
-	this->outputAt(0)->setData(vipToVariant(VipNDArray(qMetaTypeId<VipRGB>(),vipVector(10,10))));
+	this->outputAt(0)->setData(vipToVariant(VipNDArray(qMetaTypeId<VipRGB>(), vipVector(10, 10))));
 	m_decoder = new VideoDecoder();
 }
 
@@ -1427,7 +1428,7 @@ bool VipMPEGLoader::readData(qint64 time)
 	try {
 		// temporal device (mpeg file)
 		if (deviceType() == Temporal) {
-			const auto & ar = m_decoder->GetFrameByTime(time * 0.000000001);
+			const auto& ar = m_decoder->GetFrameByTime(time * 0.000000001);
 			VipAnyData out = create(vipToVariant(ar));
 			outputAt(0)->setData(out);
 			return true;
@@ -1439,7 +1440,7 @@ bool VipMPEGLoader::readData(qint64 time)
 					return false;
 
 				m_last_dts = m_decoder->LastReadDTS();
-				const auto & ar = (m_decoder->GetCurrentFrame());
+				const auto& ar = (m_decoder->GetCurrentFrame());
 				VipAnyData out = create(vipToVariant(ar));
 				out.setTime(vipGetNanoSecondsSinceEpoch());
 				out.setAttribute("Number", ++m_count);

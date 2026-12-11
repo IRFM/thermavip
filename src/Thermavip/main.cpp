@@ -216,8 +216,6 @@ static void vipRegisterFileAssociations()
 
 int main(int argc, char** argv)
 {
-	// vip_log_detail::_vip_set_enable_debug(true);
-
 	{
 		vip_debug("Load thermavip.env...");
 		// Load thermavip.env

@@ -80,7 +80,6 @@ struct VipType
 	inline bool operator!=(const VipType& other) const noexcept { return !((*this) == other); }
 };
 
-
 /// @brief Returns the type id for given QObject pointer.
 /// Note that this function returns the highest possible type id based on object's QMetaObject.
 template<class T>
@@ -184,7 +183,6 @@ public:
 Q_DECLARE_METATYPE(VipAny)
 typedef QVector<VipType> VipTypeList;
 
-
 template<class T>
 struct make_void
 {
@@ -194,7 +192,6 @@ struct make_void
 namespace details
 {
 
-	
 	////////////////////////////////////////////////////////////////////////////////
 	// Few helper type traits
 	////////////////////////////////////////////////////////////////////////////////
@@ -203,7 +200,7 @@ namespace details
 	struct has_insertion_operator : std::false_type
 	{
 	};
-	
+
 	template<class T>
 	struct has_insertion_operator<T, make_void<decltype(std::declval<QDataStream&>() << std::declval<T&>())>> : std::true_type
 	{
@@ -218,8 +215,6 @@ namespace details
 	struct has_extraction_operator<T, make_void<decltype(std::declval<QDataStream&>() >> std::declval<T&>())>> : std::true_type
 	{
 	};
-
-	
 
 	template<class T>
 	struct remove_const_pointer
@@ -365,7 +360,6 @@ namespace details
 #define _VIP_CONCAT_IMPL(x, y) x##y
 #define _VIP_MACRO_CONCAT(x, y) _VIP_CONCAT_IMPL(x, y)
 
-
 /// Register a QObject inheriting class to the Thermavip type system. The class must be registered first with Q_DECLARE_METATYPE.
 /// Use #VIP_REGISTER_QOBJECT_METATYPE if it is not the case.
 /// This macro does 3 things:
@@ -395,8 +389,7 @@ namespace details
 			};                                                                                                                                                                             \
 		};                                                                                                                                                                                     \
 		static const MetaType<Type> _VIP_MACRO_CONCAT(meta_type_, __COUNTER__);                                                                                                                \
-	}                                                                                                                                                                                              \
-
+	}
 
 /// @brief Same as VIP_REGISTER_QOBJECT_METATYPE_NO_DECLARE, but also add the Q_DECLARE_METATYPE declaration
 #define VIP_REGISTER_QOBJECT_METATYPE(Type)                                                                                                                                                            \
@@ -436,8 +429,6 @@ VIP_CORE_EXPORT bool vipIsConvertible(const VipType& type_from, const VipType& t
 /// the returned QVariant will hold a VALID pointer to QObject. If you don't use the QObject, call #vipReleaseVariant to delete it
 VIP_CORE_EXPORT QVariant vipCreateVariant(int id);
 
-
-
 /// @brief Converts a pointer to QObject to QVariant.
 /// Note that this function returns the highest possible type id based on object's QMetaObject.
 template<class T>
@@ -456,8 +447,12 @@ QVariant vipToVariant(const T& value)
 {
 	if constexpr (details::inherit_qobject<T>::value)
 		return vipVariantFromQObject(value);
-	else if constexpr (std::is_base_of_v<VipNDArray, T>)
-		return std::is_same_v<T, VipNDArray> ? QVariant::fromValue(value) : QVariant::fromValue(VipNDArray(value));
+	else if constexpr (std::is_base_of_v<VipNDArray, T>) {
+		if constexpr (std::is_same_v<T, VipNDArray>)
+			return QVariant::fromValue(value);
+		else
+			return QVariant::fromValue(VipNDArray(value));
+	}
 	else
 		return QVariant::fromValue(value);
 }
@@ -660,7 +655,7 @@ class VipFunction
 public:
 	using function_type = typename details::FType<NArgs>::type;
 
-	VipFunction(){};
+	VipFunction() {};
 
 	template<class Callable>
 	VipFunction(Callable&& c, typename std::enable_if<!std::is_same<typename std::decay<Callable>::type, VipFunction>::value, void>::type* = 0)

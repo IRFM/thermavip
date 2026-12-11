@@ -717,7 +717,7 @@ void VipWidgetPlayer::setWidget(QWidget* w)
 			delete d_data->widget;
 		d_data->widget = w;
 		if (w) {
-			// w->setParent(this);
+			w->setParent(d_data->internalWidget);
 			d_data->internalWidget->layout()->addWidget(w);
 		}
 		resizeEvent(nullptr);
