@@ -166,6 +166,8 @@ struct VIP_DATA_TYPE_EXPORT VipNDArrayHandle : public QSharedData
 	void* opaque = nullptr;
 	// custom deleter function, only used with StdHandle
 	VipDeleteFunction deleter;
+	// For VipRGB type only specify if this image has non opaque pixels
+	bool hasAlpha = true;
 
 	VipNDArrayHandle() noexcept;
 	/// Destructor.
@@ -521,6 +523,8 @@ namespace detail
 					shape = other.shape;
 					strides = other.strides;
 					size = other.size;
+					// As soon as we access the image in non const way, consider that we have potentially non opaque pixels
+					hasAlpha = true;
 				}
 			}
 		}
@@ -553,7 +557,7 @@ namespace detail
 				if (!new_data)
 					return false;
 				// Construct
-				if constexpr (!std::is_trivially_constructible_v<T> )
+				if constexpr (!std::is_trivially_constructible_v<T>)
 					std::uninitialized_value_construct_n(new_data, new_size);
 			}
 
@@ -563,6 +567,7 @@ namespace detail
 			size = new_size;
 			opaque = new_data;
 			own = true;
+			hasAlpha = true;
 			// remove deleter
 			deleter = VipDeleteFunction();
 			return true;
@@ -837,6 +842,7 @@ namespace detail
 			strides = other.strides;
 			size = other.size;
 			shape = other.shape;
+			hasAlpha = other.hasAlpha;
 		}
 		ViewHandle(const ViewHandle& other, const VipNDArrayShape& st, const VipNDArrayShape& sh)
 		  : handle(other.handle)
@@ -848,6 +854,7 @@ namespace detail
 			strides = other.strides;
 			size = vipShapeToSize(sh);
 			shape = sh;
+			hasAlpha = other.hasAlpha;
 		}
 		ViewHandle(const VipSharedHandle& other, const VipNDArrayShape& start, const VipNDArrayShape& sh)
 		  : handle(other)
@@ -859,6 +866,7 @@ namespace detail
 			opaque = other->opaque;
 			strides = other->strides;
 			size = vipShapeToSize(sh);
+			hasAlpha = other->hasAlpha;
 		}
 		ViewHandle(void* ptr, int type, const VipNDArrayShape& sh, const VipNDArrayShape& _strides)
 		  : handle(vipCreateArrayHandle(Standard, type, ptr, sh, VipDeleteFunction()))
@@ -873,6 +881,7 @@ namespace detail
 			size = handle->size;
 			shape = handle->shape;
 			start = VipNDArrayShape(sh.size(), 0);
+			hasAlpha = true;
 			if (strides.isEmpty())
 				strides = handle->strides;
 			else

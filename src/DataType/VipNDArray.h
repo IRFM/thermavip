@@ -557,7 +557,6 @@ inline bool vipIsNullArray(const VipNDArray& ar) noexcept
 	return vipIsNullArray(ar.handle());
 }
 
-
 template<class... T>
 struct VipAllIntegers
 {
@@ -716,6 +715,19 @@ public:
 	// The reinterpret is in theory illegal, but always works in practice.
 	VIP_ALWAYS_INLINE const VipCoordinate<NDims>& shape() const noexcept { return reinterpret_cast<const VipCoordinate<NDims>&>(VipNDArray::shape()); }
 	VIP_ALWAYS_INLINE const VipCoordinate<NDims>& strides() const noexcept { return reinterpret_cast<const VipCoordinate<NDims>&>(VipNDArray::strides()); }
+
+	// Alpha support
+
+	bool hasAlpha() const noexcept
+	{
+		static_assert(VipIsRgb_v<T>);
+		return handle()->hasAlpha;
+	}
+	void setHasAlpha(bool ha)
+	{
+		static_assert(VipIsRgb_v<T>);
+		return handle()->hasAlpha = ha;
+	}
 
 	// Iterator support
 
@@ -923,6 +935,14 @@ public:
 	{
 		setSharedHandle(VipNDArray::makeView(ptr, shape, strides).sharedHandle());
 		return true;
+	}
+
+	// Alpha support
+
+	bool hasAlpha() const noexcept
+	{
+		static_assert(VipIsRgb_v<T>);
+		return handle()->hasAlpha;
 	}
 
 	VIP_ALWAYS_INLINE T* ptr() { return static_cast<T*>(const_cast<void*>(_p())); }
