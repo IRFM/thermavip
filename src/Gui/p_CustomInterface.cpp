@@ -82,7 +82,7 @@ public:
 
 /// @brief Custom rubber band displayed to highlight potential drop areas.
 /// We use this other VipDragRubberBand as it works over native windows.
-class DragRubberBand : public QWidget
+/* class DragRubberBand : public QWidget
 {
 public:
 	QString text;
@@ -94,8 +94,8 @@ private:
 	DragRubberBand(QWidget* parent)
 	  : QWidget(parent)
 	{
-		setWindowFlags(Qt::FramelessWindowHint|  Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput);
-		//setWindowFlags(Qt::Popup |  Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput);
+		//setWindowFlags(Qt::FramelessWindowHint|  Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput);
+		setWindowFlags(Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput | Qt::Popup);
 		setAttribute(Qt::WA_AlwaysStackOnTop, true);
 		setAttribute(Qt::WA_TransparentForMouseEvents);
 		
@@ -151,6 +151,80 @@ public:
 
 		VipText t = this->text;
 		
+		t.setTextPen(QPen(VipGuiDisplayParamaters::instance()->defaultPlayerTextColor()));
+		if (!t.isEmpty()) {
+			QSize s = t.textSize().toSize();
+			if (s.width() < r.width()) {
+				t.setAlignment(Qt::AlignCenter);
+				t.draw(&p, r);
+			}
+			else if (s.width() < r.height()) {
+				QTransform tr;
+				tr.translate(r.center().x(), r.center().y());
+				tr.rotate(-90);
+				p.setTransform(tr);
+				t.setAlignment(Qt::AlignCenter);
+				r = QRect(0, 0, r.height(), r.width());
+				r.moveCenter(QPoint(0, 0));
+				t.draw(&p, r);
+			}
+		}
+	}
+};*/
+
+class DragRubberBand : public QWidget
+{
+public:
+	QString text;
+	QPen pen;
+	QColor background;
+
+private:
+	DragRubberBand(QWidget* parent)
+	  : QWidget(parent, Qt::Tool | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint | Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus)
+	{
+		
+		setAttribute(Qt::WA_TranslucentBackground);
+		setAttribute(Qt::WA_ShowWithoutActivating);
+		setAutoFillBackground(false);
+
+		QColor c = vipGetMainWindow()->palette().color(QPalette::Window);
+		bool is_light = c.red() > 200 && c.green() > 200 && c.blue() > 200;
+		if (!is_light)
+			background = c.lighter(120);
+		else
+			background = c.darker(120);
+
+		pen = QPen(Qt::green, 2);
+	}
+
+public:
+	~DragRubberBand() { text = QString(); }
+	static DragRubberBand* instance()
+	{
+		static DragRubberBand* inst = new DragRubberBand(vipGetMainWindow());
+		return inst;
+	}
+	void setText(const QString& t) { text = t; }
+
+	void show(QObject*)
+	{
+		QWidget::show();
+		raise();
+	}
+
+	virtual void paintEvent(QPaintEvent*)
+	{
+		QPainter p(this);
+		p.setPen(pen);
+		QColor c = background;
+		c.setAlpha(170);
+		p.setBrush(QBrush(c));
+		QRect r(0, 0, width(), height());
+		p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 2, 2);
+
+		VipText t = this->text;
+
 		t.setTextPen(QPen(VipGuiDisplayParamaters::instance()->defaultPlayerTextColor()));
 		if (!t.isEmpty()) {
 			QSize s = t.textSize().toSize();
