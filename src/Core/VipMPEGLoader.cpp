@@ -954,7 +954,12 @@ void VideoDecoder::Open(const QString& name, AVInputFormat* iformat, AVDictionar
 	m_width = pCodecCtx->width;
 	m_height = pCodecCtx->height;
 
-	read_convert = sws_getContext((int)m_width, (int)m_height, pCodecCtx->pix_fmt, (int)m_width, (int)m_height, AV_PIX_FMT_BGRA, SWS_FAST_BILINEAR | SWS_ACCURATE_RND, nullptr, nullptr, nullptr);
+	int flags = SWS_FAST_BILINEAR;
+
+	if ((m_width % 8) != 0 || (m_height % 2) != 0)
+		flags |= SWS_ACCURATE_RND;
+
+	read_convert = sws_getContext((int)m_width, (int)m_height, pCodecCtx->pix_fmt, (int)m_width, (int)m_height, AV_PIX_FMT_BGRA, flags, nullptr, nullptr, nullptr);
 	if (!read_convert) {
 		throw std::runtime_error("an error occured in sws_getContext()");
 	}
@@ -1111,6 +1116,7 @@ bool VideoDecoder::MoveNextFrame(bool decode_frame)
 	m_last_dts = pFrame->pkt_dts;
 	av_packet_unref(p);
 	av_packet_free(&p);
+
 	return true;
 }
 
@@ -1268,7 +1274,7 @@ bool VipMPEGLoader::open(const QString& name, const QString& format, const QMap<
 
 		// compute the new path for this device, which concatenate all parameters
 		QString new_path = name + "|" + format;
-		vip_debug("%s\n", new_path.toLatin1().data());
+		//vip_debug("%s\n", new_path.toLatin1().data());
 		{
 			QMutexLocker lock(&_open_devices_mutex);
 			if (_open_devices.contains(new_path)) {

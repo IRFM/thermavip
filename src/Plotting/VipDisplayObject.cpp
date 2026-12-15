@@ -100,6 +100,10 @@ namespace Vip
 					~Decr() noexcept { --(*count); }
 				};
 				QMutexLocker ll(&lock);
+
+				if (!pendingDirty)
+					return true; //TEST
+
 				++waitCount;
 				Decr decr{ &waitCount };
 				if (milli > 0)

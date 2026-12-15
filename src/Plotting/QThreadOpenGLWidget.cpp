@@ -29,9 +29,16 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+
 #include "QThreadOpenGLWidget.h"
 
 #include <chrono>
+#include <list>
+#include <numeric>
+#include <QScopedValueRollback>
+#include <QOpenGLTexture>
+#include <QOpenGLTextureBlitter>
+#include <QOpenGLPixelTransferOptions>
 #include <cmath>
 #include <condition_variable>
 #include <mutex>
@@ -72,6 +79,7 @@
 #include <QTextDocument>
 #include <QOffscreenSurface>
 #include <QOpenGLFramebufferObject>
+
 
 #include "VipPolygon.h"
 
@@ -231,6 +239,245 @@ static ALWAYS_INLINE QRectF itemBoundingRect(const ImageItem& it) noexcept
 	return it.rect;
 }
 
+namespace {
+
+// One pool per rendering context. Entries hold no references to CPU frames.
+class ImageTextureCache
+{
+	using Texture = QOpenGLTexture;
+	struct Entry
+	{
+		Texture texture{ Texture::Target2D };
+		QSize size;
+		QImage::Format format;
+		qint64 key = 0;
+		quint64 used = 0;
+		qint64 bytes() const { return qint64(size.width()) * size.height() * 4; }
+	};
+
+	static constexpr qint64 budget = 128 * 1024 * 1024;
+	std::list<Entry> entries;
+	qint64 allocated = 0;
+	quint64 frame = 0;
+	GLint maxSize = 0;
+	QOpenGLTextureBlitter blitter;
+
+	// Most recently drawn entries are at the front. During a frame, keep
+	// distinct images in separate slots even when their dimensions match.
+	void evictLast()
+	{
+		allocated -= entries.back().bytes();
+		entries.pop_back();
+	}
+
+	Entry* acquire(const QImage& image, qint64 bytes)
+	{
+		auto slot = entries.end();
+		for (auto it = entries.begin(); it != entries.end(); ++it) {
+			if (it->size != image.size() || it->format != image.format())
+				continue;
+			if (it->key && it->key == image.cacheKey() && !image.paintingActive()) {
+				slot = it;
+				break;
+			}
+			if (it->used != frame)
+				slot = it;
+		}
+		if (slot == entries.end()) {
+			while (allocated + bytes > budget) {
+				if (entries.empty() || entries.back().used == frame)
+					return nullptr;
+				evictLast();
+			}
+			entries.emplace_front();
+			auto& entry = entries.front();
+			entry.size = image.size();
+			entry.format = image.format();
+			auto& texture = entry.texture;
+			texture.setFormat(Texture::RGBA8_UNorm);
+			texture.setSize(image.width(), image.height());
+			texture.setMipLevels(1);
+			texture.setAutoMipMapGenerationEnabled(false);
+			texture.allocateStorage(Texture::RGBA, Texture::UInt8);
+			if (!texture.isStorageAllocated()) {
+				entries.pop_front();
+				return nullptr;
+			}
+			texture.setWrapMode(Texture::ClampToEdge);
+			allocated += bytes;
+		}
+		else
+			entries.splice(entries.begin(), entries, slot);
+		entries.front().used = frame;
+		return &entries.front();
+	}
+
+	// Nearest sampling can pick a different neighbour when a destination
+	// pixel center falls exactly on a texel boundary. For integer-aligned
+	// rectangles this happens when the reduced source/target ratio has
+	// an even numerator. Delegate ambiguous mappings to Qt.
+	static bool nearestAxisIsSafe(qreal start, qreal span, qreal source, qreal length)
+	{
+		span = std::abs(span);
+		if (span == length && start == std::floor(start) && source == std::floor(source))
+			return true;
+		if (start != std::floor(start) || source != std::floor(source) || span != std::floor(span)
+			|| length != std::floor(length) || span < 1 || span > INT_MAX)
+			return false;
+		const int pixels = int(length);
+		return (pixels / std::gcd(pixels, int(span))) % 2 != 0;
+	}
+
+	bool blit(QPainter* painter, const ImageItem& item, const QRect& clip, const QRectF& target, qint64 bytes)
+	{
+		auto* gl = QOpenGLContext::currentContext()->functions();
+		if (!maxSize)
+			gl->glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
+		const auto& image = item.image;
+		if (image.width() > maxSize || image.height() > maxSize)
+			return false;
+		gl->glActiveTexture(GL_TEXTURE0);
+		if (!blitter.isCreated() && !blitter.create())
+			return false;
+		auto* slot = acquire(image, bytes);
+		if (!slot)
+			return false;
+
+		const bool rgba = image.format() == QImage::Format_RGBA8888;
+		if (!slot->key || slot->key != image.cacheKey() || image.paintingActive()) {
+			QOpenGLPixelTransferOptions options;
+			options.setAlignment(4);
+			options.setRowLength(int(image.bytesPerLine() / 4));
+			slot->texture.setData(rgba ? Texture::RGBA : Texture::BGRA, Texture::UInt8,
+					      static_cast<const void*>(image.constBits()), &options);
+			slot->key = image.paintingActive() ? 0 : image.cacheKey();
+		}
+		const auto filter = painter->testRenderHint(QPainter::SmoothPixmapTransform) ? Texture::Linear : Texture::Nearest;
+		slot->texture.setMinMagFilters(filter, filter);
+
+		gl->glViewport(0, 0, viewport.width(), viewport.height());
+		gl->glEnable(GL_SCISSOR_TEST);
+		gl->glScissor(clip.x(), viewport.height() - clip.y() - clip.height(), clip.width(), clip.height());
+		gl->glDisable(GL_DEPTH_TEST);
+		gl->glDisable(GL_STENCIL_TEST);
+		gl->glDisable(GL_CULL_FACE);
+		gl->glEnable(GL_BLEND);
+		const bool premultiplied = image.format() == QImage::Format_ARGB32_Premultiplied;
+		gl->glBlendFuncSeparate(premultiplied ? GL_ONE : GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+
+		// Uploaded scanline zero is at v=0. Map the bottom of the quad to
+		// the bottom of the selected image subrectangle, including crops.
+		const QRectF& src = item.src;
+		QMatrix3x3 uv;
+		uv(0, 0) = src.width() / image.width();
+		uv(0, 2) = src.x() / image.width();
+		uv(1, 1) = -src.height() / image.height();
+		uv(1, 2) = src.bottom() / image.height();
+		blitter.bind();
+		blitter.setOpacity(float(painter->opacity()));
+		blitter.blit(slot->texture.textureId(), QOpenGLTextureBlitter::targetTransform(target, viewport), uv);
+		blitter.release();
+		gl->glDisable(GL_SCISSOR_TEST);
+		gl->glDisable(GL_BLEND);
+		return true;
+	}
+
+	QRect viewport;
+
+public:
+	QPainter* activePainter = nullptr;
+
+	void beginFrame(const QSize& size)
+	{
+		viewport = QRect(QPoint(), size);
+		++frame;
+		while (!entries.empty() && frame - entries.back().used > 60)
+			evictLast();
+	}
+
+	bool draw(QPainter* painter, const ImageItem& item)
+	{
+		const auto& image = item.image;
+		const qint64 bytes = qint64(image.width()) * image.height() * 4;
+		if (bytes < 256 * 1024 || bytes > budget || item.flags != Qt::AutoColor
+			|| item.rect.isEmpty() || item.src.isEmpty() || !QRectF(image.rect()).contains(item.src)
+			|| painter->compositionMode() != QPainter::CompositionMode_SourceOver
+			|| image.bytesPerLine() % 4 != 0 || !QOpenGLContext::currentContext()
+			|| QOpenGLContext::currentContext()->isOpenGLES())
+			return false;
+#if Q_BYTE_ORDER != Q_LITTLE_ENDIAN
+		if (image.format() != QImage::Format_RGBA8888)
+			return false;
+#endif
+		switch (image.format()) {
+			case QImage::Format_ARGB32:
+			case QImage::Format_RGB32:
+			case QImage::Format_RGBA8888:
+				break;
+			case QImage::Format_ARGB32_Premultiplied:
+				// The blitter scales alpha alone. Premultiplied RGB also
+				// needs scaling when painter opacity is below one.
+				if (painter->opacity() != 1)
+					return false;
+				break;
+			default:
+				return false;
+		}
+
+		const QTransform transform = painter->deviceTransform();
+		if (transform.type() > QTransform::TxScale || !transform.isInvertible())
+			return false;
+		const QRectF target(transform.map(item.rect.topLeft()), transform.map(item.rect.bottomRight()));
+		if (!painter->testRenderHint(QPainter::SmoothPixmapTransform)
+			&& (!nearestAxisIsSafe(target.x(), target.width(), item.src.x(), item.src.width())
+				|| !nearestAxisIsSafe(target.y(), target.height(), item.src.y(), item.src.height())))
+			return false;
+		QRect clip = viewport;
+		if (painter->hasClipping()) {
+			const QPainterPath path = painter->clipPath();
+			if (path.elementCount() != 5)
+				return false;
+			// A five-element path can also describe a triangle or a bow tie.
+			// Accept only a closed rectangle made of axis-aligned segments.
+			if (QPointF(path.elementAt(0)) != QPointF(path.elementAt(4)))
+				return false;
+			for (int i = 1; i < 5; ++i) {
+				const auto a = path.elementAt(i - 1);
+				const auto b = path.elementAt(i);
+				if (!b.isLineTo() || (a.x == b.x) == (a.y == b.y))
+					return false;
+				if (i >= 2 && (a.x == b.x) == (path.elementAt(i - 2).x == a.x))
+					return false;
+			}
+			// clipPath() can already be rounded to an integer region.
+			// Keep the fractional bounds until the GL engine's outward rounding.
+			const QRectF bounds = transform.mapRect(painter->clipBoundingRect());
+			clip &= bounds.toAlignedRect();
+		}
+		if (clip.isEmpty())
+			return true;
+		painter->beginNativePainting();
+		const bool drawn = blit(painter, item, clip, target, bytes);
+		painter->endNativePainting();
+		return drawn;
+	}
+
+	bool hasResources() const { return blitter.isCreated() || !entries.empty(); }
+	void releaseResources()
+	{
+		entries.clear();
+		allocated = 0;
+		if (blitter.isCreated())
+			blitter.destroy();
+	}
+};
+
+// Nested QPaintRecord::play() calls share the current worker's pool only
+// when replaying into the same painter. Other devices use Qt's normal path.
+thread_local ImageTextureCache* currentImageCache = nullptr;
+
+} // namespace
+ 
 struct TextItem
 {
 	// QString item
@@ -941,7 +1188,8 @@ public:
 				} break;
 				case DrawImage: {
 					const ImageItem& item = *static_cast<ImageItem*>(e.value);
-					p->drawImage(item.rect, item.image, item.src, item.flags);
+					if (!currentImageCache || currentImageCache->activePainter != p || !currentImageCache->draw(p, item))
+						p->drawImage(item.rect, item.image, item.src, item.flags);
 				} break;
 				case DrawLinesF: {
 					const LineFVector& vec = *static_cast<LineFVector*>(e.value);
@@ -1257,7 +1505,6 @@ public:
 
 			// no last separator
 			if (!last_sep) {
-				// printf("no last sep\n");
 				return 0;
 			}
 
@@ -1925,10 +2172,12 @@ public:
 
 			const int requestedSamples = requestedFormat.samples();
 			std::unique_ptr<QOpenGLFramebufferObject> screenFbo;
+			ImageTextureCache imageCache;
 
 			while (OpenGLWindow* v = window.load(std::memory_order_relaxed)) {
 
 				// retrieve commands
+
 				BaseCommandBatch* cmd = commands->waitPop(nullptr, true);
 				if (!cmd)
 					break;
@@ -2057,6 +2306,9 @@ public:
 						device.setDotsPerMeterY(qRound(clip.dpiY / 0.0254));
 						QPainter p;
 						if (p.begin(&device)) {
+							imageCache.beginFrame(actual_size);
+							QScopedValueRollback<QPainter*> active(imageCache.activePainter, &p);
+							QScopedValueRollback<ImageTextureCache*> cache(currentImageCache, &imageCache);
 
 							// Apply the first command which is a background drawing,
 							// then call paintGL()
@@ -2106,12 +2358,15 @@ public:
 					}
 					else {
 						if (drewToScreenFbo) {
+
 							const QRect pixels(QPoint(0, 0), clip.pixels);
 							screenFbo->release();
 							thread_context.functions()->glDisable(GL_SCISSOR_TEST);
 							QOpenGLFramebufferObject::blitFramebuffer(nullptr, pixels, screenFbo.get(), pixels, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 						}
+						
 						thread_context.swapBuffers(v);
+						
 					}
 
 					thread_context.doneCurrent();
@@ -2122,7 +2377,8 @@ public:
 				completedFrameId = clip.frameId;
 				completion.notify_all();
 			}
-			if (screenFbo && thread_context.makeCurrent(&surface)) {
+			if ((screenFbo || imageCache.hasResources()) && thread_context.makeCurrent(&surface)) {
+				imageCache.releaseResources();
 				screenFbo.reset();
 				thread_context.doneCurrent();
 			}
@@ -2259,6 +2515,7 @@ public:
 		Q_ASSERT(inRendering == 0);
 
 		const quint64 targetFrameId = currentFrameId;
+
 		commands.addSeparator();
 
 		if (maximumPaintTime == 0)
