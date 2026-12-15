@@ -143,7 +143,11 @@ public:
 VipProgressWidget::VipProgressWidget(VipDisplayPlayerArea* lock_parent, QThread* for_thread)
   : QLabel(lock_parent)
 {
-	
+	//TEST
+	this->setWindowFlags(Qt::Tool | Qt::FramelessWindowHint);
+	this->setWindowOpacity(0.8);
+	this->setGeometry(QRect(lock_parent->mapToGlobal(QPoint(0, 0)), lock_parent->size()));
+
 	lock_parent->setProgressWidget(this);
 
 	VIP_CREATE_PRIVATE_DATA();
@@ -165,8 +169,8 @@ VipProgressWidget::VipProgressWidget(VipDisplayPlayerArea* lock_parent, QThread*
 
 	lock_parent->installEventFilter(this);
 
-	//this->setStyleSheet("VipProgressWidget {background-color: rgba(0,0,0,50);}");
-	this->resize(lock_parent->size());
+	//TEST
+	//this->resize(lock_parent->size());
 	this->show();
 	this->raise();
 	recomputeCentralWidgetSize();
@@ -191,8 +195,16 @@ void VipProgressWidget::setThread(QThread* th)
 bool VipProgressWidget::eventFilter(QObject* obj, QEvent* evt)
 {
 	if (evt->type() == QEvent::Resize) {
-		this->resize(parentWidget()->size());
+		//TEST
+		//this->resize(parentWidget()->size());
+		this->setGeometry(QRect(parentWidget()->mapToGlobal(QPoint(0, 0)), parentWidget()->size()));
 		recomputeCentralWidgetSize();
+	}
+	else if (evt->type() == QEvent::Hide) {
+		this->hide();
+	}
+	else if (evt->type() == QEvent::Show) {
+		this->show();
 	}
 	return false;
 }

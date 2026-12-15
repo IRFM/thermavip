@@ -3768,8 +3768,8 @@ void VipPlotArea2D::recomputeGeometry(bool recompute_aligned_areas)
 	if (!vipIsNan(d_data->width_on_height_ratio) && bottomAxis() && leftAxis() &&!qobject_cast<VipImageArea2D*>(this)) {
 
 		QRectF visualized_image_rect;
-		auto x_inter = bottomAxis()->scaleDiv().bounds();
-		auto y_inter = leftAxis()->scaleDiv().bounds();
+		auto x_inter = bottomAxis()->scaleDiv().bounds().normalized();
+		auto y_inter = leftAxis()->scaleDiv().bounds().normalized();
 		visualized_image_rect.setLeft(x_inter.minValue());
 		visualized_image_rect.setRight(x_inter.maxValue());
 		visualized_image_rect.setTop(y_inter.minValue());
