@@ -29,8 +29,11 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include <chrono>
-#include <condition_variable>
+#include <atomic>
+#include <mutex>
+#include <QDeadlineTimer>
+#include <QPointer>
+#include "VipIODevice.h"
 #include <cstring>
 #include <thread>
 
@@ -50,68 +53,127 @@ namespace Vip
 {
 	namespace detail
 	{
-		struct ItemAndData
+		// One posted dispatch per area. Each request owns its own completion
+		// token, so a delayed check cannot acknowledge a subsequent frame.
+		class ItemDirtyNotifier : public QEnableSharedFromThis<ItemDirtyNotifier>
 		{
-			VipDisplayObject* item;
-			VipAnyDataList data;
-		};
+		public:
+			class Request
+			{
+				QMutex mutex;
+				QWaitCondition changed;
+				bool done = false;
+				QDeadlineTimer deadline{ 1500 };
 
-		// Small class used to speedup plot items display
-		// by gathering calls to VipDisplayObject::display()
-		// and unloading the main event loop.
-		class ItemDirtyNotifier
-		{
-			bool pendingDirty{ false };
+			public:
+				QPointer<VipDisplayObject> item;
+
+				explicit Request(VipDisplayObject* display) : item(display) {}
+
+				void finish()
+				{
+					QMutexLocker guard(&mutex);
+					done = true;
+					changed.wakeOne();
+				}
+
+				bool waitForDisplay(int ms, const std::atomic<bool>& destroying)
+				{
+					QDeadlineTimer limit(ms);
+					QMutexLocker guard(&mutex);
+					while (!done && !destroying.load() && !limit.hasExpired() && !deadline.hasExpired()) {
+						// A short cancellation interval also bounds teardown when
+						// the GUI thread is itself waiting for this worker.
+						const auto remaining = qMin(limit.remainingTime(), deadline.remainingTime());
+						if (remaining <= 0)
+							break;
+						changed.wait(&mutex, static_cast<unsigned long>(qMin<qint64>(remaining, 20)));
+					}
+					return done;
+				}
+
+				bool expired() const { return deadline.hasExpired(); }
+			};
+			using Token = QSharedPointer<Request>;
+
+		private:
+			struct Entry
+			{
+				Token request;
+				VipAnyDataList data;
+			};
 			QMutex lock;
-			QWaitCondition cond;
-			int waitCount = 0;
-			QVector<ItemAndData> dirtyItems;
+			QVector<Entry> dirtyItems;
+
+			// Only the GUI thread inspects the graphics item. Check on a later
+			// event-loop turn so queued raster updates precede the first test.
+			static void checkPainting(QVector<Token> pending)
+			{
+				for (auto i = pending.size(); i > 0; --i) {
+					const auto& request = pending.at(i - 1);
+					auto* display = request->item.data();
+					if (display && !request->expired()) {
+						auto* pool = display->parentObjectPool();
+						if (pool && pool->isPlaying() && display->displayInProgress() && display->isVisible()) {
+							auto* view = display->widget();
+							if (view && !view->window()->isMinimized())
+								continue;
+						}
+					}
+					request->finish();
+					pending.removeAt(i - 1);
+				}
+
+				if (!pending.isEmpty())
+					QTimer::singleShot(1, Qt::PreciseTimer, QCoreApplication::instance(),
+							   [pending = std::move(pending)]() mutable { checkPainting(std::move(pending)); });
+			}
 
 		public:
-			// Mark the item as dirty.
-			// Only goes through the event loop if it the first one
-			// on its plotting area to be marked as dirty.
-			VIP_ALWAYS_INLINE void markDirty(VipDisplayObject* item, const VipAnyDataList& data)
+			template<class Display>
+			Token markDirty(VipDisplayObject* item, const VipAnyDataList& data, Display display, bool grouped)
 			{
-				QMutexLocker ll(&lock);
-				dirtyItems.push_back(ItemAndData{ item, data });
-				if (!pendingDirty) {
-					pendingDirty = true;
-					QMetaObject::invokeMethod(item, "display", Qt::QueuedConnection, Q_ARG(VipAnyDataList, data));
+				auto request = Token::create(item);
+				QMutexLocker guard(&lock);
+				dirtyItems.push_back(Entry{ request, data });
+				if (dirtyItems.size() == 1) {
+					// Use a stable receiver. Removing the first item must not
+					// cancel the queued dispatch for the rest of the area.
+					auto self = sharedFromThis();
+					QMetaObject::invokeMethod(QCoreApplication::instance(), [self, display, grouped]() {
+						QVector<Entry> items;
+						{
+							QMutexLocker guard(&self->lock);
+							items.swap(self->dirtyItems);
+						}
+
+						QVector<Token> pending;
+						for (const auto& entry : items) {
+							const auto& token = entry.request;
+							auto* obj = token->item.data();
+							if (!obj) {
+								token->finish();
+								continue;
+							}
+
+							auto* pool = obj->parentObjectPool();
+							const bool playback = pool && pool->isPlaying() &&
+								(!pool->testMode(VipProcessingPool::UsePlaySpeed) || !pool->missFramesEnabled()) &&
+								qobject_cast<VipDisplayPlotItem*>(obj);
+							if (grouped && !playback)
+								token->finish();
+							display(obj, entry.data);
+							if (playback)
+								pending.push_back(token);
+							else if (!grouped)
+								token->finish();
+						}
+						if (!pending.isEmpty())
+							QTimer::singleShot(0, QCoreApplication::instance(),
+									   [pending = std::move(pending)]() mutable { checkPainting(std::move(pending)); });
+					}, Qt::QueuedConnection);
 				}
-			}
-
-			// Retrieve/clear dirty items
-			VIP_ALWAYS_INLINE QVector<ItemAndData> dirtItems()
-			{
-				QMutexLocker ll(&lock);
-				QVector<ItemAndData> res = std::move(dirtyItems);
-				pendingDirty = false;
-				if (waitCount)
-					cond.notify_all();
-				return res;
-			}
-
-			bool waitForDisplay(int milli = -1)
-			{
-				struct Decr
-				{
-					int* count;
-					~Decr() noexcept { --(*count); }
-				};
-				QMutexLocker ll(&lock);
-
-				if (!pendingDirty)
-					return true; //TEST
-
-				++waitCount;
-				Decr decr{ &waitCount };
-				if (milli > 0)
-					return cond.wait(&lock, (unsigned)milli);
-				else {
-					cond.wait(&lock);
-					return true;
-				}
+				return request;
 			}
 		};
 	}
@@ -151,11 +213,6 @@ public:
 	qint64 lastVisibleUpdate;
 
 	QPointer<VipAbstractPlotArea> area;
-
-	// VipSpinlock lock;
-	// std::condition_variable_any cond;
-	std::mutex lock;
-	std::condition_variable cond;
 
 };
 
@@ -251,28 +308,22 @@ void VipDisplayObject::apply()
 			this->display(buffer);
 		else {
 
-			// Try to gather several items for display() call
 			auto notifier = d_data->area ? d_data->area->notifier() : Vip::detail::ItemDirtyNotifierPtr();
-			if (notifier)
-				notifier->markDirty(this, buffer);
-			else
-				QMetaObject::invokeMethod(this, "display", Qt::QueuedConnection, Q_ARG(VipAnyDataList, buffer));
+			const bool grouped = bool(notifier);
+			if (!grouped)
+				notifier = Vip::detail::ItemDirtyNotifierPtr::create();
 
+			auto request = notifier->markDirty(this, buffer, [](VipDisplayObject* obj, const VipAnyDataList& values) {
+				obj->display(values);
+			}, grouped);
 
-			// Wait for the display to end while processing events from the main event loop.
-			// This ensures that, whatever the display rate, the GUI remains responsive.
-			if (notifier) {
-
-				if (!notifier->waitForDisplay(10))
-					processEvents();
-			}
-			else {
-				bool done = false;
-				{
-					std::unique_lock ll(d_data->lock);
-					done = d_data->cond.wait_for(ll, std::chrono::milliseconds(10)) == std::cv_status::no_timeout;
-				}
-				if (!done)
+			// Keep the short streaming wait. During playback the GUI releases
+			// the worker after the plot item clears its pending update.
+			if (!request->waitForDisplay(10, d_data->isDestruct) && !d_data->isDestruct) {
+				auto* pool = parentObjectPool();
+				if (pool && pool->isPlaying() && (!pool->testMode(VipProcessingPool::UsePlaySpeed) || !pool->missFramesEnabled()))
+					request->waitForDisplay(1500, d_data->isDestruct);
+				else
 					processEvents();
 			}
 
@@ -297,66 +348,38 @@ static QWidget* findWidgetWith_automaticWindowTitle(QWidget* w)
 	return nullptr;
 }
 
-void VipDisplayObject::display(const VipAnyDataList& data)
+void VipDisplayObject::display(const VipAnyDataList& values)
 {
 	if (d_data->isDestruct)
 		return;
 
-	QVector<Vip::detail::ItemAndData> items;
-	if (auto* a = d_data->area.data())
-		if (auto notifier = a->notifier())
-			// Get all dirty items
-			items = notifier->dirtItems();
-
-	const Vip::detail::ItemAndData one{ this, data };
-	const Vip::detail::ItemAndData* items_p = &one;
-	qsizetype count = 1;
-
-	if (!items.isEmpty()) {
-		count = items.size();
-		items_p = items.constData();
-	}
-
-	for (qsizetype i = 0; i < count; ++i) {
-		// Process all dirty items in one loop
-
-		const VipAnyDataList& dat = items_p[i].data;
-		VipDisplayObject* disp = const_cast<VipDisplayObject*>(items_p[i].item);
-
-		// update parent VipAbstractPlayer title every 500 ms (no need for more in case of streaming)
-		qint64 time = QDateTime::currentMSecsSinceEpoch();
-		// The object of this turn, not this one: the write on the next line already
-		// used it, so what was written was never read back, and one recently refreshed
-		// object in the batch suppressed the title of every other.
-		if (time - disp->d_data->lastTitleUpdate > 500) {
-			disp->d_data->lastTitleUpdate = time;
-			const VipAnyData data = dat.size() ? dat.back() : VipAnyData();
-			if (data.hasAttribute("Name") || data.hasAttribute("PlayerName")) {
-				QString title = data.name();
-				QString title2 = data.attribute("PlayerName").toString();
-				if (!title2.isEmpty())
-					title = title2;
-				if (disp->d_data->playerTitle != title) {
-					// Its own widget: the title computed from the data of disp was applied to
-					// the window of this one.
-					QWidget* player = findWidgetWith_automaticWindowTitle(disp->widget());
-					if (player && !title.isEmpty()) {
-						if (player->property("automaticWindowTitle").toBool()) {
-							// vip_debug("set window title\n");
-							QMetaObject::invokeMethod(player, "setWindowTitle", Qt::AutoConnection, Q_ARG(QString, title));
-						}
-						disp->d_data->playerTitle = title;
+	qint64 time = QDateTime::currentMSecsSinceEpoch();
+	if (time - d_data->lastTitleUpdate > 500) {
+		d_data->lastTitleUpdate = time;
+		const VipAnyData data = values.size() ? values.back() : VipAnyData();
+		if (data.hasAttribute("Name") || data.hasAttribute("PlayerName")) {
+			QString title = data.name();
+			QString title2 = data.attribute("PlayerName").toString();
+			if (!title2.isEmpty())
+				title = title2;
+			if (d_data->playerTitle != title) {
+				QWidget* player = findWidgetWith_automaticWindowTitle(widget());
+				if (player && !title.isEmpty()) {
+					if (player->property("automaticWindowTitle").toBool()) {
+						QMetaObject::invokeMethod(player, "setWindowTitle", Qt::AutoConnection, Q_ARG(QString, title));
 					}
+					d_data->playerTitle = title;
 				}
 			}
 		}
-
-		disp->displayData(dat);
-		Q_EMIT disp->displayed(dat);
-
-		disp->d_data->displayInProgress = false;
-		disp->d_data->cond.notify_one();
 	}
+
+	QPointer<VipDisplayObject> alive(this);
+	displayData(values);
+	if (alive)
+		Q_EMIT displayed(values);
+	if (alive)
+		d_data->displayInProgress = false;
 }
 
 bool VipDisplayObject::displayInProgress() const
@@ -466,16 +489,25 @@ void VipDisplayPlotItem::setItemProperty()
 
 void VipDisplayPlotItem::formatItemIfNecessary(VipPlotItem* item, const VipAnyData& any)
 {
-	qint64 current = QDateTime::currentMSecsSinceEpoch();
-	if (current - d_data->last_format > 500) {
-		// it's been a long time, let's format!
+	if (!formattingEnabled())
+		return;
+
+	const qint64 current = QDateTime::currentMSecsSinceEpoch();
+	const qint64 elapsed = current - d_data->last_format;
+
+	if (elapsed >= 500 || elapsed < 0) {
+		d_data->format_timer.stop();
+		d_data->last_format = current;
+		d_data->format_any = VipAnyData();
+
 		formatItem(item, any);
 	}
 	else {
 		d_data->format_item = item;
 		d_data->format_any = any;
-		// restart timer
-		d_data->format_timer.start(500);
+
+		if (!d_data->format_timer.isActive())
+			d_data->format_timer.start(int(500 - elapsed));
 	}
 }
 

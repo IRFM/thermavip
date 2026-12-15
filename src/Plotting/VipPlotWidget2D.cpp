@@ -883,8 +883,8 @@ public:
 		insideUpdate = false;
 		insideComputeScaleDiv = false;
 
-		maxFPS = 60;
-		maxMS = 17;
+		maxFPS = 1000; // 60;
+		maxMS = 1;   // 17;
 		lastUpdate = 0;
 		updateTimer.setSingleShot(true);
 		dcount = 0;

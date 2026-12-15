@@ -29,6 +29,7 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include <QElapsedTimer>
 #include <QChildEvent>
 #include <QDateTime>
 #include <QFile>
@@ -755,13 +756,13 @@ bool VipIODevice::isStreamingEnabled() const
 
 static std::set<QString> _unregistered_ids;
 static VipSpinlock _unregistered_lock;
-static bool isUnregistered(const QString & name)
+static bool isUnregistered(const QString& name)
 {
 	std::scoped_lock<VipSpinlock> lock(_unregistered_lock);
 	return _unregistered_ids.find(name) != _unregistered_ids.end();
 }
 
-void VipIODevice::unregisterDeviceForPossibleReadWrite(const QString & name)
+void VipIODevice::unregisterDeviceForPossibleReadWrite(const QString& name)
 {
 	if (name.isEmpty())
 		return;
@@ -1209,14 +1210,13 @@ static QList<T> findDirectChildren(const QObject* obj)
 	return obj->findChildren<T>(QString(), Qt::FindDirectChildrenOnly);
 #endif
 }
- 
-
 
 VipProcessingPool::VipProcessingPool(QObject* parent)
   : VipIODevice(parent)
 {
 	VIP_CREATE_PRIVATE_DATA(this);
 	this->setOpenMode(ReadOnly);
+	this->setReadMaxFPS(0);
 
 	d_data->streamingTimer.setSingleShot(false);
 	d_data->streamingTimer.setInterval(100);
@@ -1281,7 +1281,7 @@ void VipProcessingPool::save()
 							       d_data->parameters.maxListMemory,
 							       d_data->parameters.listLimitType,
 							       d_data->parameters.logErrors));
-	d_data->savedParameters.back().objects = findDirectChildren<VipProcessingObject*> (this);
+	d_data->savedParameters.back().objects = findDirectChildren<VipProcessingObject*>(this);
 	d_data->savedParameters.back().objects.save();
 }
 
@@ -1313,9 +1313,9 @@ void VipProcessingPool::setEnabled(bool enabled)
 
 QVector<VipIODevice*> VipProcessingPool::readDevices() const
 {
-	QVector<VipIODevice*>  ret;
-	for(const auto & d : d_data->read_devices) {
-		if(auto * dev = d.data())
+	QVector<VipIODevice*> ret;
+	for (const auto& d : d_data->read_devices) {
+		if (auto* dev = d.data())
 			ret.push_back(dev);
 	}
 	return ret;
@@ -1706,7 +1706,7 @@ bool VipProcessingPool::enableStreaming(bool enable)
 	// TEST
 	bool res = false;
 	for (int i = 0; i < d_data->read_devices.size(); ++i) {
-		if(auto * d = d_data->read_devices[i].data()) {
+		if (auto* d = d_data->read_devices[i].data()) {
 			bool has_streaming = d->deviceType() == VipIODevice::Sequential || d->hasStreamingMode();
 			if (has_streaming)
 				res = (d->setStreamingEnabled(enable)) || res;
@@ -2006,15 +2006,15 @@ void VipProcessingPool::childEvent(QChildEvent* event)
 {
 	if (event->removed()) {
 		// Stop playing/streaming, unless we are removing a processing object without output (no generated data)
-		VipProcessingObject * obj = qobject_cast<VipProcessingObject*>(event->child());
-		if(!obj || obj->outputCount()) {
+		VipProcessingObject* obj = qobject_cast<VipProcessingObject*>(event->child());
+		if (!obj || obj->outputCount()) {
 			this->stop();
 			this->setStreamingEnabled(false);
 		}
 	}
 
 	// we might need to process the previously added child before processing this new one
-	if(d_data->dirty_children)
+	if (d_data->dirty_children)
 		this->computeChildren();
 
 	d_data->dirty_children = event->child();
@@ -2033,7 +2033,6 @@ void VipProcessingPool::childEvent(QChildEvent* event)
 			if (this->isStreamingEnabled() && (d->deviceType() == VipIODevice::Sequential || d->hasStreamingMode()))
 				d->setStreamingEnabled(true);
 		}
-
 	}
 	else if (event->removed()) {
 		if (event->child()->metaObject()->indexOfSignal("connectionOpened(VipProcessingIO*,int,QString)") >= 0) {
@@ -2044,7 +2043,6 @@ void VipProcessingPool::childEvent(QChildEvent* event)
 		Q_EMIT objectRemoved(event->child());
 	}
 }
-
 
 void VipProcessingPool::applyLimitsToChildren()
 {
@@ -2090,9 +2088,9 @@ void VipProcessingPool::computeChildren()
 
 	// retrieve read only devices
 	d_data->read_devices.clear();
-	for(auto * d : findDirectChildren<VipIODevice*>(this))
+	for (auto* d : findDirectChildren<VipIODevice*>(this))
 		d_data->read_devices.push_back(d);
-		
+
 	for (int i = 0; i < d_data->read_devices.size(); ++i) {
 		VipIODevice* dev = d_data->read_devices[i];
 		if (!(dev->openMode() & VipIODevice::ReadOnly) && !(dev->supportedModes() & VipIODevice::ReadOnly)) {
@@ -2273,8 +2271,8 @@ void VipProcessingPool::stop()
 			else
 				vipProcessEvents(nullptr, 10);
 		}
-		d_data->thread.wait();		
-		//emitProcessingChanged();
+		d_data->thread.wait();
+		// emitProcessingChanged();
 	}
 }
 
@@ -2426,208 +2424,159 @@ void VipProcessingPool::removeReadDataCallback(QObject* obj)
 
 void VipProcessingPool::runPlay()
 {
-	// Qt::HANDLE id = QThread::currentThreadId();
-	// qint64 _id = (qint64)id;
-
-	// retrieve the list of final (no output) processing objects
-	VipProcessingObjectList objects = leafs(false);
-
-	d_data->run = true;
-
-	qint64 _time = vipGetMilliSecondsSinceEpoch();
-	qint64 start_time = time();
-	double speed = d_data->parameters.speed;
-
-	// call the callback functions
-	for (QMap<int, callback_function>::iterator it = d_data->playCallbacks.begin(); it != d_data->playCallbacks.end(); ++it)
+	// play() sets run before starting the thread. Do not undo an early stop().
+	const VipProcessingObjectList objects = leafs(false);
+	for (auto it = d_data->playCallbacks.begin(); it != d_data->playCallbacks.end(); ++it)
 		it.value()(StartPlaying);
-
 	Q_EMIT playingStarted();
 
-	qint64 elapsed = 0;
-	//qint64 prev_elapsed = 0;
-	qint64 st = 0, el = 0;
+	// seek(), seekPos() and the timeline slider all go through read().
+	// Use its recursive mutex for a consistent snapshot and for committing a
+	// target. Never hold it while sleeping or waiting for the GUI or sinks.
+	auto& readMutex = VipIODevice::d_data->readMutex;
+	const auto position = [&]() {
+		QMutexLocker guard(&readMutex);
+		return time();
+	};
+
+	QElapsedTimer clock;
+	clock.start();
+	qint64 origin = position();
+	qint64 expected = origin;
+	double speed = d_data->parameters.speed;
+	bool backward = testMode(Backward);
+	bool timed = testMode(UsePlaySpeed);
 
 	while (d_data->run) {
+		const VipTimeRange bounds = timeLimits();
+		const qint64 first = bounds.first;
+		const qint64 last = bounds.second;
+		if (first == VipInvalidTime || last == VipInvalidTime || first > last)
+			break;
 
-		// follow play speed
-		if ((d_data->parameters.mode & UsePlaySpeed)) {
-
-			if (speed != d_data->parameters.speed) {
-				start_time = time();
-				speed = d_data->parameters.speed;
-				_time = QDateTime::currentMSecsSinceEpoch();
-				elapsed = 0;
-			}
-			else { // compute elapsed time since run started
-				//prev_elapsed = elapsed;
-				elapsed = (QDateTime::currentMSecsSinceEpoch() - _time) * 1000000 * d_data->parameters.speed; // elapsed time in nano seconds
-			}
-
-			// compute the current time
-			qint64 current_time;
-			if (d_data->parameters.mode & Backward)
-				current_time = start_time - elapsed;
-			else
-				current_time = start_time + elapsed;
-
-			bool ignore_sleep = false;
-			if (current_time > lastTime() && !(d_data->parameters.mode & Backward) && time() >= lastTime()) {
-				//...in forward mode
-				if (d_data->parameters.mode & Repeat) {
-					current_time = firstTime();
-					_time = vipGetMilliSecondsSinceEpoch();
-					start_time = current_time;
-					ignore_sleep = true;
-				}
-				else
-					d_data->run = false;
-			}
-			else if (current_time < firstTime() && (d_data->parameters.mode & Backward) && time() <= firstTime()) {
-				//...in backward mode
-				if (d_data->parameters.mode & Repeat) {
-					current_time = lastTime();
-					_time = vipGetMilliSecondsSinceEpoch();
-					start_time = current_time;
-					ignore_sleep = true;
-				}
-				else
-					d_data->run = false;
-			}
-
-			if (!ignore_sleep) {
-				qint64 pool_time = this->closestTime(this->time());
-				if (!(d_data->parameters.mode & Backward)) {
-					qint64 next = pool_time > this->time() ? pool_time : this->nextTime(pool_time);
-					if (next != VipInvalidTime) {
-						if (next > current_time) {
-							vipSleep(1);
-							continue;
-						}
-						if (!d_data->parameters.enableMissFrames)
-							current_time = next;
-					}
-				}
-				else {
-					qint64 prev = pool_time < this->time() ? pool_time : this->previousTime(pool_time);
-					if (prev != VipInvalidTime) {
-						if (prev < current_time) {
-							vipSleep(1);
-							continue;
-						}
-						if (!d_data->parameters.enableMissFrames)
-							current_time = prev;
-					}
-				}
-			}
-
-			// qint64 st = QDateTime::currentMSecsSinceEpoch();
-			// read data
-			if (d_data->run && !read(current_time, !(d_data->parameters.mode & Backward))) {
-				VIP_LOG_ERROR("fail read " + QString::number(current_time));
-				d_data->run = false;
-			}
-
-			// qint64 el = QDateTime::currentMSecsSinceEpoch()-st;
-			// vip_debug("read: %i\n", (int)el);
-
-			// d_data->thread.msleep(1);
+		const qint64 current = position();
+		// An external read changes the playhead independently of the clock.
+		// Record it even when the next frame is not due yet.
+		if (current != expected || speed != d_data->parameters.speed || backward != testMode(Backward) || timed != testMode(UsePlaySpeed)) {
+			speed = d_data->parameters.speed;
+			backward = testMode(Backward);
+			timed = testMode(UsePlaySpeed);
+			origin = expected = current;
+			clock.restart();
 		}
-		else // goes as fast as possible
+
+		const qint64 begin = backward ? last : first;
+		const qint64 end = backward ? first : last;
+		const auto reached = [backward](qint64 pos, qint64 limit) { return backward ? pos <= limit : pos >= limit; };
+
+		// Wrap on the next iteration. Every successful read, including the
+		// first frame after wrapping, takes the same completion path below.
+		qint64 target = begin;
+		const bool atEnd = current != VipInvalidTime && reached(current, end);
+		if (atEnd && !testMode(Repeat))
+			break;
+
+		QElapsedTimer frameTimer;
+		frameTimer.start();
+		if (atEnd || current == VipInvalidTime || !reached(current, begin)) {
+			origin = begin;
+			clock.restart();
+		}
+		else if (!timed) {
+			target = backward ? previousTime(current) : nextTime(current);
+			if (target == VipInvalidTime)
+				break;
+			target = qBound(first, target, last);
+		}
+		else {
+			const qint64 nearest = closestTime(current);
+			if (nearest == VipInvalidTime)
+				break;
+			qint64 next = nearest;
+			if (reached(current, nearest))
+				next = backward ? previousTime(nearest) : nextTime(nearest);
+			if (next == VipInvalidTime)
+				next = end;
+			next = qBound(first, next, last);
+
+			// Pool timestamps and the monotonic clock are both in nanoseconds.
+			const long double elapsed = static_cast<long double>(clock.nsecsElapsed()) * speed;
+			const long double due = static_cast<long double>(origin) + (backward ? -elapsed : elapsed);
+			const bool ready = backward ? due <= next : due >= next;
+			if (!ready) {
+				vipSleep(1);
+				continue;
+			}
+			target = next;
+			if (d_data->parameters.enableMissFrames)
+				target = (backward ? due <= first : due >= last) ? end : static_cast<qint64>(due);
+		}
+
 		{
-			// in backward
-			if (d_data->parameters.mode & Backward) {
-				st = QDateTime::currentMSecsSinceEpoch();
-				if (!read(previousTime(time())))
-					d_data->run = false;
+			QMutexLocker guard(&readMutex);
+			if (!d_data->run)
+				break;
+			// A seek during target selection takes priority over this frame.
+			if (time() != current)
+				continue;
+			if (!read(target, atEnd || (timed && !backward))) {
+				VIP_LOG_ERROR("Playback read failed at " + QString::number(target));
+				break;
 			}
-			// in forward
-			else {
-				st = QDateTime::currentMSecsSinceEpoch();
-				if (!read(nextTime(time())))
-					d_data->run = false;
-			}
-
-			// forward
-			if (!(d_data->parameters.mode & Backward)) {
-				if (time() >= lastTime()) {
-					// repeat mode
-					if (d_data->parameters.mode & Repeat) {
-						d_data->run = true;
-						read(firstTime());
-					}
-					else
-						d_data->run = false;
-				}
-			}
-			else // backward
-			{
-				if (time() <= firstTime()) {
-					// repeat mode
-					if (d_data->parameters.mode & Repeat) {
-						d_data->run = true;
-						read(lastTime());
-					}
-					else
-						d_data->run = false;
-				}
-			}
+			// read() stores the requested timestamp, even if a device rounds
+			// it to a sample. Keep the clock running across our own reads.
+			expected = target;
 		}
 
-		// wait for all the final processing objects
-		if (d_data->run) {
-			// qint64 st = QDateTime::currentMSecsSinceEpoch();
-			for (int i = 0; i < objects.size(); ++i)
-				if (objects[i])
-					objects[i]->wait();
-			// process events in order to avoid GUI freeze
-			vipProcessEvents(&d_data->run);
-
-			if (!(d_data->parameters.mode & UsePlaySpeed)) {
-
-				el = QDateTime::currentMSecsSinceEpoch() - st;
-				if (d_data->run && d_data->min_ms && el < d_data->min_ms) {
-					// vip_debug("sleep for %f\n", d_data->min_ms - el);
-					vipSleep(d_data->min_ms - el);
-				}
+		// Keep isPlaying() true while the final frame reaches the displays.
+		bool completed = true;
+		for (const auto& obj : objects) {
+			if (!d_data->run || (obj && !obj->wait())) {
+				completed = false;
+				break;
 			}
-
-			// check if we still have valid temporal devices, stop otherwise
-			bool has_temporal_device = false;
-			{
-				QMutexLocker lock(&d_data->device_mutex);
-
-				for (int i = 0; i < d_data->read_devices.size(); ++i)
-					if (VipIODevice* d = d_data->read_devices[i])
-						if (d->isOpen() && d->deviceType() == Temporal) {
-							has_temporal_device = true;
-							break;
-						}
-			}
-			if (!has_temporal_device)
-				d_data->run = false;
-
-			if (d_data->run) {
-				// call the callback functions
-				for (QMap<int, callback_function>::iterator it = d_data->playCallbacks.begin(); it != d_data->playCallbacks.end(); ++it)
-					if (!it.value()(Playing))
-						d_data->run = false;
-			}
-			// qint64 el = QDateTime::currentMSecsSinceEpoch()-st;
-			// vip_debug("update: %i\n", (int)el);
-			Q_EMIT playingAdvancedOneFrame();
 		}
+		if (!completed || !d_data->run)
+			break;
+		//vipProcessEvents(&d_data->run);
+		if (!d_data->run)
+			break;
+
+		if (!timed && d_data->min_ms > 0) {
+			const double remaining = d_data->min_ms - frameTimer.nsecsElapsed() / 1.e6;
+			if (remaining > 0)
+				vipSleep(remaining);
+		}
+		if (!d_data->run)
+			break;
+
+		bool keepPlaying = true;
+		for (auto it = d_data->playCallbacks.begin(); it != d_data->playCallbacks.end(); ++it)
+			if (!it.value()(Playing))
+				keepPlaying = false;
+		Q_EMIT playingAdvancedOneFrame();
+
+		if (!keepPlaying || !d_data->run)
+			break;
+
+		QMutexLocker lock(&d_data->device_mutex);
+		bool hasTemporalDevice = false;
+		for (VipIODevice* device : d_data->read_devices) {
+			if (device && device->isOpen() && device->deviceType() == Temporal) {
+				hasTemporalDevice = true;
+				break;
+			}
+		}
+		if (!hasTemporalDevice)
+			break;
 	}
 
-	// call the callback functions
-	for (QMap<int, callback_function>::iterator it = d_data->playCallbacks.begin(); it != d_data->playCallbacks.end(); ++it)
+	d_data->run = false;
+	for (auto it = d_data->playCallbacks.begin(); it != d_data->playCallbacks.end(); ++it)
 		it.value()(StopPlaying);
-
 	Q_EMIT playingStopped();
-
 	emitProcessingChanged();
 }
-
 class VipTimeRangeBasedGenerator::PrivateData
 {
 public:
@@ -2649,9 +2598,7 @@ VipTimeRangeBasedGenerator::VipTimeRangeBasedGenerator(QObject* parent)
 	VIP_CREATE_PRIVATE_DATA();
 }
 
-VipTimeRangeBasedGenerator::~VipTimeRangeBasedGenerator()
-{
-}
+VipTimeRangeBasedGenerator::~VipTimeRangeBasedGenerator() {}
 
 qint64 VipTimeRangeBasedGenerator::samplingTime() const
 {
@@ -2712,7 +2659,7 @@ void VipTimeRangeBasedGenerator::setTimeWindows(const VipTimeRangeList& _ranges,
 
 	// compute the sizes
 	for (int i = 0; i < d_data->ranges.size(); ++i) {
-		if(_step_size > 0) {
+		if (_step_size > 0) {
 			d_data->sizes.append(qAbs(d_data->ranges[i].second - d_data->ranges[i].first) / d_data->step_size + 1);
 			d_data->full_size += d_data->sizes.back();
 		}
@@ -2729,7 +2676,6 @@ void VipTimeRangeBasedGenerator::setTimeWindows(const VipTimeRangeList& _ranges,
 	this->setTimestampingFilter(filter);
 	this->emitTimestampingChanged();
 }
-
 
 void VipTimeRangeBasedGenerator::setTimestamps(const QVector<qint64>& timestamps, bool enable_multiple_time_range)
 {
@@ -2851,16 +2797,16 @@ qint64 VipTimeRangeBasedGenerator::computePosToTime(qint64 pos) const
 			return d_data->timestamps[pos];
 	}
 
-	if(d_data->step_size == 0 ) {
+	if (d_data->step_size == 0) {
 		if (d_data->ranges.isEmpty())
 			return VipInvalidTime;
-		if(pos < 0)
+		if (pos < 0)
 			return d_data->ranges.first().first;
-		else if(pos >= d_data->ranges.size()*2 )
+		else if (pos >= d_data->ranges.size() * 2)
 			return d_data->ranges.last().second;
 		else {
-			auto r = pos /2;
-			if(pos & 1)
+			auto r = pos / 2;
+			if (pos & 1)
 				return d_data->ranges[r].second;
 			else
 				return d_data->ranges[r].first;
@@ -2887,42 +2833,42 @@ qint64 VipTimeRangeBasedGenerator::computeTimeToPos(qint64 time) const
 		else if (time >= d_data->timestamps.last())
 			return d_data->timestamps.size() - 1;
 
-		auto it = std::lower_bound(d_data->timestamps.cbegin(),d_data->timestamps.cend(),time);
+		auto it = std::lower_bound(d_data->timestamps.cbegin(), d_data->timestamps.cend(), time);
 		auto prev = it;
 		--prev;
-		if((time - *prev) < (*it - time))
+		if ((time - *prev) < (*it - time))
 			return prev - d_data->timestamps.cbegin();
 		else
 			return it - d_data->timestamps.cbegin();
 	}
 
-	if(d_data->step_size == 0 ) {
+	if (d_data->step_size == 0) {
 		if (d_data->ranges.isEmpty())
 			return VipInvalidTime;
-		auto it = std::lower_bound(d_data->ranges.cbegin(),d_data->ranges.cend(),time,[](const auto &l, const auto &r){return l.first < r;});
+		auto it = std::lower_bound(d_data->ranges.cbegin(), d_data->ranges.cend(), time, [](const auto& l, const auto& r) { return l.first < r; });
 		if (it == d_data->ranges.cend()) {
-			if (time > (d_data->ranges.back().first + d_data->ranges.back().second) /2)
+			if (time > (d_data->ranges.back().first + d_data->ranges.back().second) / 2)
 				return d_data->ranges.size() * 2 - 1;
-			return (d_data->ranges.size()-1) * 2;
+			return (d_data->ranges.size() - 1) * 2;
 		}
-		
+
 		if (it->first > time) {
 			if (it == d_data->ranges.begin())
 				return 0;
 			--it;
 			// check in between 2 ranges
 			if (time > it->second) {
-				auto middle = (it->second + std::next(it)->first)/2;
+				auto middle = (it->second + std::next(it)->first) / 2;
 				if (time > middle)
 					return (std::next(it) - d_data->ranges.cbegin()) * 2;
 				return (it - d_data->ranges.cbegin()) * 2 + 1;
 			}
 		}
 
-		auto ret = (it - d_data->ranges.cbegin())*2;
-		if(qAbs(time - it->first) < qAbs(time - it->second))
+		auto ret = (it - d_data->ranges.cbegin()) * 2;
+		if (qAbs(time - it->first) < qAbs(time - it->second))
 			return ret;
-		return ret +1;
+		return ret + 1;
 	}
 
 	qint64 cum_pos = 0;
@@ -4193,7 +4139,7 @@ bool VipDirectoryReader::open(VipIODevice::OpenModes mode)
 			break;
 
 		progress.setValue(i);
-		progress.setText("<b>Read</b> " + QFileInfo(d_data->files[i]).fileName() );
+		progress.setText("<b>Read</b> " + QFileInfo(d_data->files[i]).fileName());
 
 		bool have_template = false;
 		QSharedPointer<VipIODevice> template_device;
@@ -4744,7 +4690,7 @@ void VipShapeWriter::apply()
 					setError("unable to write scene model", VipProcessingObject::IOError);
 				}
 			}
-		} 
+		}
 		else if (QFileInfo(p).suffix() == "json") {
 
 			QFile out(p);
@@ -4762,12 +4708,10 @@ void VipShapeWriter::apply()
 	}
 }
 
-
 #ifdef VIP_WITH_HDF5
 
 typedef VipArchiveRecorder::Trailer ArchiveRecorderTrailer;
 Q_DECLARE_METATYPE(ArchiveRecorderTrailer);
-
 
 VipArchive& operator<<(VipArchive& arch, const ArchiveRecorderTrailer& trailer)
 {
@@ -4796,7 +4740,7 @@ VipArchive& operator>>(VipArchive& arch, ArchiveRecorderTrailer& trailer)
 		QString source;
 		if (!arch.start(source))
 			break;
-		
+
 		src.typeName = arch.read("name").toString().toLatin1();
 		src.limits = arch.read("limits").value<VipTimeRange>();
 		src.samples = arch.read("samples").toLongLong();
@@ -4822,7 +4766,7 @@ static VipArchive& saveAnyData(VipArchive& stream, const VipAnyData& any)
 	return stream;
 }
 
-VipArchive& loadAnyData(VipArchive& stream, VipAnyData& any, const QString & name = QString())
+VipArchive& loadAnyData(VipArchive& stream, VipAnyData& any, const QString& name = QString())
 {
 	QVariantMap attrs;
 	if (stream.start(name.isEmpty() ? QString("data") : name, attrs)) {
@@ -4886,18 +4830,18 @@ bool VipArchiveRecorder::open(VipIODevice::OpenModes mode)
 	this->setSize(0);
 
 	if (mode == VipIODevice::WriteOnly) {
-		if (!createDevice(removePrefix(path()), QIODevice::ReadWrite|QIODevice::Truncate))
+		if (!createDevice(removePrefix(path()), QIODevice::ReadWrite | QIODevice::Truncate))
 			return false;
 
-		if (!d_data->archive.open(device())) { 
+		if (!d_data->archive.open(device())) {
 			close();
 			return false;
 		}
-		if (!d_data->archive.start("Content",this->attributes())) {
+		if (!d_data->archive.start("Content", this->attributes())) {
 			close();
 			return false;
 		}
-		
+
 		this->setOpenMode(mode);
 		return true;
 	}
@@ -4936,7 +4880,7 @@ void VipArchiveRecorder::apply()
 		for (int i = 0; i < input_count; ++i) {
 			if (inputAt(i)->hasNewData()) {
 				VipAnyData data = inputAt(i)->data();
-				data.setSource(i+1);
+				data.setSource(i + 1);
 				// check that we are above the previous time for this source
 				QMap<qint64, qint64>::iterator it = d_data->previousTimes.find(data.source());
 				if (it == d_data->previousTimes.end() || data.time() > it.value())
@@ -4961,16 +4905,16 @@ void VipArchiveRecorder::apply()
 			// update trailer
 			auto src = d_data->trailer.sources.find(data.source());
 			if (src == d_data->trailer.sources.end()) {
-				src = d_data->trailer.sources.insert(data.source(), { data.data().typeName(), VipTimeRange(data.time(), data.time()),1 });
+				src = d_data->trailer.sources.insert(data.source(), { data.data().typeName(), VipTimeRange(data.time(), data.time()), 1 });
 			}
 			else {
 				if (data.time() < src.value().limits.first)
 					src.value().limits.first = data.time();
-				else if (data.time()  > src.value().limits.second )
+				else if (data.time() > src.value().limits.second)
 					src.value().limits.second = data.time();
 				src.value().samples++;
 			}
-			
+
 			if (d_data->trailer.startTime == VipInvalidTime)
 				d_data->trailer.startTime = (qint64)src.value().limits.first;
 			else
@@ -4994,7 +4938,6 @@ struct ArchFrame
 	qint64 stream;
 	qint64 time;
 	QByteArray name;
-
 };
 
 class VipArchiveReader::PrivateData
@@ -5006,8 +4949,8 @@ public:
 	{
 	}
 
-	//VipBinaryArchive archive;
-	//TEST
+	// VipBinaryArchive archive;
+	// TEST
 	VipH5Archive archive;
 	ArchiveRecorderTrailer trailer;
 
@@ -5045,9 +4988,7 @@ VipArchiveReader::~VipArchiveReader()
 	close();
 }
 
-void VipArchiveReader::bufferData()
-{
-}
+void VipArchiveReader::bufferData() {}
 
 bool VipArchiveReader::open(VipIODevice::OpenModes mode)
 {
@@ -5059,18 +5000,18 @@ bool VipArchiveReader::open(VipIODevice::OpenModes mode)
 
 	if (mode != VipIODevice::ReadOnly)
 		return false;
-	
+
 	if (!createDevice(removePrefix(path()), QFile::ReadOnly))
 		return false;
 
 	d_data->device_type = Temporal;
 	if (!d_data->archive.open(device()))
 		return false;
-	//d_data->archive.setDevice(device());
+	// d_data->archive.setDevice(device());
 
 	// Start "Content" object and read its attributes
 	QVariantMap attrs;
-	if (!d_data->archive.start("Content", attrs)){
+	if (!d_data->archive.start("Content", attrs)) {
 		close();
 		return false;
 	}
@@ -5088,7 +5029,7 @@ bool VipArchiveReader::open(VipIODevice::OpenModes mode)
 	}
 
 	auto pos2 = d_data->archive.currentGroup();
-		
+
 	// Create the outputs with a valid value
 	bool all_resource = true;
 	int i = 0;
@@ -5186,7 +5127,6 @@ bool VipArchiveReader::open(VipIODevice::OpenModes mode)
 	d_data->archive.setAttribute("skip_data", false);
 	d_data->buffers.resize(this->outputCount());
 
-	
 	if (count > 0) {
 		setSize(count);
 
@@ -5349,7 +5289,6 @@ bool VipArchiveReader::readData(qint64 time)
 	if (range.first == range.second)
 		return false;
 
-
 	for (iterator it = range.first; it != range.second; ++it) {
 		int output_index = d_data->indexes[it.value().stream];
 
@@ -5372,7 +5311,7 @@ bool VipArchiveReader::readData(qint64 time)
 
 		outputAt(output_index)->setData(any);
 	}
-	
+
 	d_data->time = time;
 	return true;
 }
@@ -5398,15 +5337,12 @@ bool VipArchiveReader::reload()
 			any.setSource(qint64(this));
 			outputAt(d_data->indexes[it.value().stream])->setData(any);
 			sources.insert(it.value().stream);
-			
 		}
 	}
 	return true;
 }
 
-
-#endif //VIP_WITH_HDF5
-
+#endif // VIP_WITH_HDF5
 
 VipArchive& operator<<(VipArchive& stream, const VipIODevice* d)
 {
@@ -5431,7 +5367,7 @@ VipArchive& operator<<(VipArchive& stream, const VipIODevice* d)
 		stream.content("path", d->path());
 
 	stream.content("filter", d->timestampingFilter());
-	stream.content("hasStreamingMode",d->hasStreamingMode());
+	stream.content("hasStreamingMode", d->hasStreamingMode());
 
 	// serialize the VipMapFileSystem as a lazy pointer
 	if (d->mapFileSystem())
@@ -5448,7 +5384,7 @@ VipArchive& operator>>(VipArchive& stream, VipIODevice* d)
 
 	bool hasStreamingMode = false;
 	stream.save();
-	if(stream.content("hasStreamingMode",hasStreamingMode))
+	if (stream.content("hasStreamingMode", hasStreamingMode))
 		d->setHasStreamingMode(hasStreamingMode);
 	else
 		stream.restore();

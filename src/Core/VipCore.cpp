@@ -29,6 +29,10 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include <QElapsedTimer>
+#include <QScopedValueRollback>
+#include <QSharedPointer>
+#include <QWaitCondition>
 #include "VipCore.h"
 #include "VipArchive.h"
 #include "VipDataType.h"
@@ -611,120 +615,86 @@ static QObject* object()
 
 int vipProcessEvents(bool* keep_going, int milli)
 {
-	struct Event : QEvent
-	{
-		QSharedPointer<bool> alive;
-		Event(QSharedPointer<bool> v)
-		  : QEvent(QEvent::MaxUser)
-		  , alive(v)
-		{
-			*alive = true;
-		}
-		~Event() { *alive = false; }
-	};
-
-	static QRecursiveMutex mutex;
-	static QThread* thread_processing = nullptr;
-	static bool processing_result = false;
-	static bool main_thread_processing = false;
-
-	QThread* current_thread = QThread::currentThread();
-	QCoreApplication* application = QCoreApplication::instance();
-	if (!application)
+	auto* app = QCoreApplication::instance();
+	if (!app || QCoreApplication::closingDown())
 		return -1;
 
-	// we are in the main thread and this function is already applying from the main thread: recursive call, return
-	if (current_thread == application->thread() && main_thread_processing)
+	const bool gui = QThread::currentThread() == app->thread();
+	static thread_local bool processing = false;
+	if (gui && processing)
 		return -3;
+	if (keep_going && !*keep_going)
+		return -1;
 
-	if (current_thread == application->thread()) {
+	struct SyncData
+	{
+		QMutex mutex;
+		QWaitCondition condition;
+		bool done = false;
+	};
+
+	// The posted event retains the state if the caller times out or cancels.
+	struct Event final : QEvent
+	{
+		QSharedPointer<SyncData> sync;
+		explicit Event(const QSharedPointer<SyncData>& data)
+		  : QEvent(QEvent::MaxUser)
+		  , sync(data)
 		{
-			QMutexLocker lock(&mutex);
-			thread_processing = current_thread;
-			processing_result = false;
-			main_thread_processing = true;
 		}
 
-		int sleep_time = milli > 0 ? milli : 5;
-		qint64 start = QDateTime::currentMSecsSinceEpoch();
-		QSharedPointer<bool> alive(new bool());
-		QCoreApplication::instance()->postEvent(object(), new Event(alive));
+		~Event() override
+		{
+			QMutexLocker guard(&sync->mutex);
+			sync->done = true;
+			sync->condition.wakeOne();
+		}
+	};
 
-		int res = 0;
-		while (*alive && (!keep_going || *keep_going == true)) {
-			// use QCoreApplication::processEvents when called from the main thread
-			QCoreApplication::processEvents(QEventLoop::AllEvents, sleep_time);
+	QElapsedTimer timer;
+	timer.start();
+	const auto sync = QSharedPointer<SyncData>::create();
+	// Serialize first-time creation and affinity setup of the existing receiver.
+	static QObject* const receiver = object();
+	QCoreApplication::postEvent(receiver, new Event(sync));
 
-			qint64 cur_time = QDateTime::currentMSecsSinceEpoch();
-			qint64 full_elapsed = cur_time - start;
-			if (milli > 0 && full_elapsed >= milli) {
-				// timeout
-				processing_result = false;
-				res = -2;
-				break;
+	if (gui) {
+		QScopedValueRollback<bool> recursionGuard(processing, true);
+		for (;;) {
+			if (keep_going && !*keep_going)
+				return -1;
+			{
+				QMutexLocker guard(&sync->mutex);
+				if (sync->done)
+					return 0;
 			}
+			const qint64 remaining = milli > 0 ? milli - timer.elapsed() : 5;
+			if (remaining <= 0)
+				return -2;
+			QCoreApplication::processEvents(QEventLoop::AllEvents, int(qMin<qint64>(remaining, 5)));
 		}
-		{
-			QMutexLocker lock(&mutex);
-			thread_processing = nullptr;
-			main_thread_processing = false;
-		}
-		if (keep_going && *keep_going == false)
-			res = -1;
-		return res;
 	}
-	else {
-		// if there is already a thread calling this function, wait for it to finish
-		if (thread_processing) {
-			qint64 start = QDateTime::currentMSecsSinceEpoch();
-			while (!processing_result && thread_processing) {
-				// check for maximum time
-				if (milli > 0)
-					if ((QDateTime::currentMSecsSinceEpoch() - start) >= milli)
-						return -2;
-				if (keep_going && *keep_going == false)
-					return -1;
-				QThread::msleep(1);
-			}
-			if (processing_result)
-				return 0;
-		}
 
-		// now wait for the event loop to process a custom event
-		{
-			QMutexLocker lock(&mutex);
-			thread_processing = current_thread;
-			processing_result = false;
-		}
+	QMutexLocker guard(&sync->mutex);
+	for (;;) {
+		if (keep_going && !*keep_going)
+			return -1;
+		if (sync->done)
+			return 0;
 
-		QSharedPointer<bool> alive(new bool());
-		QCoreApplication::instance()->postEvent(object(), new Event(alive));
-		qint64 start = QDateTime::currentMSecsSinceEpoch();
-		int res = 0;
-
-		while (*alive && (!keep_going || *keep_going == true)) {
-			if (milli > 0) {
-				// check for maximum time
-				qint64 elapsed = QDateTime::currentMSecsSinceEpoch() - start;
-				if (elapsed >= milli) {
-					res = -2;
-					break;
-				}
-			}
-
-			QThread::msleep(1);
+		// A plain cancellation flag cannot wake a condition. Only use short
+		// waits when it is supplied. Normal event completion wakes immediately.
+		if (milli <= 0 && !keep_going) {
+			sync->condition.wait(&sync->mutex);
+			continue;
 		}
-		{
-			QMutexLocker lock(&mutex);
-			processing_result = !(*alive);
-			thread_processing = nullptr;
-		}
-		if (keep_going && *keep_going == false)
-			res = -1;
-		return res;
+		const qint64 remaining = milli > 0 ? milli - timer.elapsed() : 10;
+		if (remaining <= 0)
+			return -2;
+		const qint64 duration = keep_going ? qMin<qint64>(remaining, 10) : remaining;
+		sync->condition.wait(&sync->mutex, static_cast<unsigned long>(duration));
 	}
 	VIP_UNREACHABLE();
-	// return -3;
 }
 
 static QList<VipFunction<0>>& init_functions()
