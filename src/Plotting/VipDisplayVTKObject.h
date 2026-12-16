@@ -142,6 +142,15 @@ public:
 	void setEdgeVisible(bool visible);
 	void setLayer(int);
 
+	void setLineWidth(double);
+	double lineWidth() const;
+
+	void setPointSize(double);
+	double pointSize() const;
+
+	void setRepresentation(int);
+	int representation() const;
+
 	void synchronizeSelectionWith(VipPlotItem*);
 	VipPlotItem* selectionSynchronizedWith() const;
 

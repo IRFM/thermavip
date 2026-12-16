@@ -2519,6 +2519,7 @@ void VipProcessingPool::runPlay()
 			// A seek during target selection takes priority over this frame.
 			if (time() != current)
 				continue;
+
 			if (!read(target, atEnd || (timed && !backward))) {
 				VIP_LOG_ERROR("Playback read failed at " + QString::number(target));
 				break;
@@ -2543,8 +2544,8 @@ void VipProcessingPool::runPlay()
 			break;
 
 		if (!timed && d_data->min_ms > 0) {
-			const double remaining = d_data->min_ms - frameTimer.nsecsElapsed() / 1.e6;
-			if (remaining > 0)
+			const double remaining = d_data->min_ms - frameTimer.nsecsElapsed() * 1.e-6;
+			if (remaining > 0) 
 				vipSleep(remaining);
 		}
 		if (!d_data->run)

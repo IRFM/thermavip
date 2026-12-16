@@ -48,6 +48,45 @@ static vtkRenderer* vipRendererForLayer(VipVTKGraphicsView* view, int layer)
 	return (layer >= 0 && layer < rens.size()) ? rens[layer] : nullptr;
 }
 
+
+static int registerKeyWords()
+{
+	static VipKeyWords keywords;
+	if (keywords.isEmpty()) {
+		/* QMap<QByteArray, int> curvestyle;
+		QMap<QByteArray, int> curveattribute;
+		QMap<QByteArray, int> curvelegend;
+		QMap<QByteArray, int> symbol;
+
+		curvestyle["none"] = VipPlotCurve::NoCurve;
+		curvestyle["lines"] = VipPlotCurve::Lines;
+		curvestyle["sticks"] = VipPlotCurve::Sticks;
+		curvestyle["steps"] = VipPlotCurve::Steps;
+		curvestyle["dots"] = VipPlotCurve::Dots;
+
+		curveattribute["inverted"] = VipPlotCurve::Inverted;
+		curveattribute["closePolyline"] = VipPlotCurve::ClosePolyline;
+		curveattribute["fillMultiCurves"] = VipPlotCurve::FillMultiCurves;
+
+		curvelegend["legendNoAttribute"] = VipPlotCurve::LegendNoAttribute;
+		curvelegend["legendShowLine"] = VipPlotCurve::LegendShowLine;
+		curvelegend["legendShowSymbol"] = VipPlotCurve::LegendShowSymbol;
+		curvelegend["legendShowBrush"] = VipPlotCurve::LegendShowBrush;*/
+
+		keywords["object-color"] = VipParserPtr(new ColorParser());
+		keywords["edge-color"] = VipParserPtr(new ColorParser());
+		keywords["edge-visible"] = VipParserPtr(new BoolParser());
+		keywords["layer"] = VipParserPtr(new DoubleParser());
+		keywords["opacity"] = VipParserPtr(new DoubleParser());
+
+		vipSetKeyWordsForClass(&VipPlotVTKObject::staticMetaObject, keywords);
+	}
+	return 0;
+}
+
+static int _registerKeyWords = vipStaticInit("registerVTKKeyWords", registerKeyWords);
+
+
 class VipPlotVTKObject::PrivateData
 {
 public:
@@ -548,6 +587,42 @@ void VipPlotVTKObject::syncSelectionChanged(VipPlotItem*)
 {
 	if (VipPlotItem* it = d_data->syncSelect)
 		setSelected(it->isSelected());
+}
+
+void VipPlotVTKObject::setLineWidth(double w)
+{
+	if (d_data->actor)
+		d_data->actor->GetProperty()->SetLineWidth(w);
+}
+double VipPlotVTKObject::lineWidth() const
+{
+	if (d_data->actor)
+		return d_data->actor->GetProperty()->GetLineWidth();
+	return 0;
+}
+
+void VipPlotVTKObject::setPointSize(double s)
+{
+	if (d_data->actor)
+		d_data->actor->GetProperty()->SetPointSize(s);
+}
+double VipPlotVTKObject::pointSize() const
+{
+	if (d_data->actor)
+		return d_data->actor->GetProperty()->GetPointSize();
+	return 0;
+}
+
+void VipPlotVTKObject::setRepresentation(int repr)
+{
+	if (d_data->actor)
+		d_data->actor->GetProperty()->SetRepresentation(repr);
+}
+int VipPlotVTKObject::representation() const
+{
+	if (d_data->actor)
+		return d_data->actor->GetProperty()->GetRepresentation();
+	return 0;
 }
 
 void VipPlotVTKObject::setLayer(int layer)

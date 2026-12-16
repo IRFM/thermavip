@@ -2508,6 +2508,7 @@ VipPlayWidget::VipPlayWidget(QWidget* parent)
 	d_data->speedWidget = new VipDoubleSliderWidget(VipBorderItem::Bottom);
 	d_data->speedWidget->slider()->setScaleEngine(new VipLog10ScaleEngine());
 	d_data->speedWidget->slider()->grip()->setImage(vipPixmap("slider_handle.png").toImage());
+	d_data->speedWidget->slider()->setLineBoxStyle(VipBoxStyle());
 	d_data->speedWidget->setRange(0.1, 100);
 	d_data->speedWidget->setValue(1);
 	d_data->speedWidget->setMaximumHeight(40);

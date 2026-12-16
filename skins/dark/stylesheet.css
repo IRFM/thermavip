@@ -659,8 +659,8 @@ VipLogConsole {
 
 VipAbstractPlotWidget2D
 {
-	background : #252621;
-	qproperty-backgroundColor: #252621;
+	background : #1E1E1E;
+	qproperty-backgroundColor: #1E1E1E;
 }
 
 /*VipAbstractPlotWidget2D  {
