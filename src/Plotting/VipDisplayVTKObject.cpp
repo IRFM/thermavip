@@ -53,31 +53,28 @@ static int registerKeyWords()
 {
 	static VipKeyWords keywords;
 	if (keywords.isEmpty()) {
-		/* QMap<QByteArray, int> curvestyle;
-		QMap<QByteArray, int> curveattribute;
-		QMap<QByteArray, int> curvelegend;
-		QMap<QByteArray, int> symbol;
+		
+		QMap<QByteArray, int> representation;
+		representation["points"] = VTK_POINTS;
+		representation["wireframe"] = VTK_WIREFRAME;
+		representation["surface"] = VTK_SURFACE;
 
-		curvestyle["none"] = VipPlotCurve::NoCurve;
-		curvestyle["lines"] = VipPlotCurve::Lines;
-		curvestyle["sticks"] = VipPlotCurve::Sticks;
-		curvestyle["steps"] = VipPlotCurve::Steps;
-		curvestyle["dots"] = VipPlotCurve::Dots;
-
-		curveattribute["inverted"] = VipPlotCurve::Inverted;
-		curveattribute["closePolyline"] = VipPlotCurve::ClosePolyline;
-		curveattribute["fillMultiCurves"] = VipPlotCurve::FillMultiCurves;
-
-		curvelegend["legendNoAttribute"] = VipPlotCurve::LegendNoAttribute;
-		curvelegend["legendShowLine"] = VipPlotCurve::LegendShowLine;
-		curvelegend["legendShowSymbol"] = VipPlotCurve::LegendShowSymbol;
-		curvelegend["legendShowBrush"] = VipPlotCurve::LegendShowBrush;*/
+		/* QMap<QByteArray, int> scalarmode;
+		scalarmode["default"] = VTK_SCALAR_MODE_DEFAULT;
+		scalarmode["point-data"] = VTK_SCALAR_MODE_USE_POINT_DATA;
+		scalarmode["cell-data"] = VTK_SCALAR_MODE_USE_CELL_DATA;
+		scalarmode["point-field-data"] = VTK_SCALAR_MODE_USE_POINT_FIELD_DATA;
+		scalarmode["cell-field-data"] = VTK_SCALAR_MODE_USE_CELL_FIELD_DATA;
+		scalarmode["field-data"] = VTK_SCALAR_MODE_USE_FIELD_DATA;*/
 
 		keywords["object-color"] = VipParserPtr(new ColorParser());
 		keywords["edge-color"] = VipParserPtr(new ColorParser());
 		keywords["edge-visible"] = VipParserPtr(new BoolParser());
+		keywords["line-width"] = VipParserPtr(new DoubleParser());
+		keywords["point-size"] = VipParserPtr(new DoubleParser());
 		keywords["layer"] = VipParserPtr(new DoubleParser());
 		keywords["opacity"] = VipParserPtr(new DoubleParser());
+		keywords["representation"] = VipParserPtr(new EnumParser(representation));
 
 		vipSetKeyWordsForClass(&VipPlotVTKObject::staticMetaObject, keywords);
 	}
@@ -171,6 +168,50 @@ vtkSmartPointer<vtkActor> VipPlotVTKObject::actor() const
 {
 	const_cast<VipPlotVTKObject*>(this)->buildMapperAndActor(rawData());
 	return d_data->actor;
+}
+
+
+bool VipPlotVTKObject::setItemProperty(const char* name, const QVariant& value, const QByteArray& index)
+{
+	if (strcmp(name, "object-color") == 0) {
+		this->setColor(value.value<QColor>());
+		return true;
+	}
+	else if (strcmp(name, "edge-color") == 0) {
+		this->setEdgeColor(value.value<QColor>());
+		return true;
+	}
+	else if (strcmp(name, "line-width") == 0) {
+		this->setLineWidth(value.value<double>());
+		return true;
+	}
+	else if (strcmp(name, "point-size") == 0) {
+		this->setPointSize(value.value<double>());
+		return true;
+	}
+	else if (strcmp(name, "edge-visible") == 0) {
+		this->setEdgeVisible(value.toBool());
+		return true;
+	}
+	else if (strcmp(name, "layer") == 0) {
+		this->setLayer(value.toInt());
+		return true;
+	}
+	else if (strcmp(name, "opacity") == 0) {
+		this->setOpacity(value.toDouble());
+		return true;
+	}
+	else if (strcmp(name, "opacity") == 0) {
+		this->setOpacity(value.toDouble());
+		return true;
+	}
+	else if (strcmp(name, "representation") == 0) {
+		this->setRepresentation(value.toInt());
+		return true;
+	}
+	else {
+		return VipPlotItem::setItemProperty(name, value, index);
+	}
 }
 
 void VipPlotVTKObject::range(double* range, int component) const

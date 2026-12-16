@@ -170,6 +170,7 @@ protected:
 	virtual void mouseReleaseEvent(QGraphicsSceneMouseEvent* event);
 	virtual void mouseMoveEvent(QGraphicsSceneMouseEvent* event);
 
+	virtual bool setItemProperty(const char* name, const QVariant& value, const QByteArray& index = QByteArray());
 	void buildMapperAndActor(const VipVTKObject& obj, bool in_set_data = false);
 	void applyPropertiesInternal();
 

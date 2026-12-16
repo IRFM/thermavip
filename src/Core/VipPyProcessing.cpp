@@ -656,6 +656,24 @@ QString VipPyProcessing::stdPyProcessingFile() const
 
 void VipPyProcessing::resetProcessing() {}
 
+static QVariant formatVariant(const QVariant& v)
+{
+	if (v.userType() != qMetaTypeId<VipPointVector>())
+		return v;
+
+	const VipPointVector vec = v.value<VipPointVector>();
+	if (vec.isEmpty())
+		return vipToVariant(VipNDArray());
+
+	VipNDArrayType<double> ret(vipVector(2, vec.size()));
+	double* p = ret.ptr();
+	for (qsizetype i = 0; i < vec.size(); ++i) {
+		p[i] = vec[i].x();
+		p[i + vec.size()] = vec[i].y();
+	}
+	return vipToVariant(ret);
+}
+
 void VipPyProcessing::mergeData(int, int)
 {
 	// The code below is a property, and properties come back from session files.
@@ -673,7 +691,9 @@ void VipPyProcessing::mergeData(int, int)
 		setStdPyProcessingFile(d_data->initialize.toString());
 	}
 
-	if (d_data->std_proc_name.size()) {
+	bool isStdProcessing = !d_data->std_proc_name.isEmpty();
+
+	if (isStdProcessing) {
 		// Resend the Python processing class parameters if:
 		// - One of the parameter is a dynamic VipOtherPlayerData
 		// - One of the parameter is a VipOtherPlayerData that needs resizing
@@ -732,23 +752,18 @@ void VipPyProcessing::mergeData(int, int)
 	cmds << vipCSendObject("attributes", attrs.attributes());
 
 	if (in.size() == 1)
-		cmds << vipCSendObject("this", in[0].data());
+		cmds << vipCSendObject("this", isStdProcessing ? formatVariant(in[0].data()) : in[0].data());
 	else {
 		QVariantList lst;
 		for (int i = 0; i < in.size(); ++i)
-			lst.append(in[i].data());
+			lst.append(isStdProcessing ? formatVariant(in[i].data()) : in[i].data());
 		cmds << vipCSendObject("this", lst);
 	}
 
 	// execute actual processing code
 	QString code = propertyAt(1)->data().value<QString>();
 	cmds << vipCExecCode(code, "code");
-	cmds << vipCRetrieveObject("this");
-	cmds << vipCRetrieveObject("units");
-	cmds << vipCRetrieveObject("stylesheet");
-	cmds << vipCRetrieveObject("name");
-	cmds << vipCRetrieveObject("attributes");
-
+	
 	QVariant res = VipPyInterpreter::instance()->sendCommands(cmds).value(d_data->maxExecutionTime);
 	d_data->lastError = res.value<VipPyError>();
 	if (!d_data->lastError.isNull()) {
@@ -759,8 +774,19 @@ void VipPyProcessing::mergeData(int, int)
 		return;
 	}
 
+	cmds.clear();
+	cmds << vipCRetrieveObject("this");
+	cmds << vipCRetrieveObject("units");
+	cmds << vipCRetrieveObject("stylesheet");
+	cmds << vipCRetrieveObject("name");
+	cmds << vipCRetrieveObject("attributes");
+	VipPyInterpreter::instance()->sendCommands(cmds).value(d_data->maxExecutionTime);
+
 	QVariantMap map = res.value<QVariantMap>();
 	QVariant value = map["this"];
+
+	//TEST
+	//int type = value.userType();
 
 	// output conversion
 	// specific cases: VipNDArray to VipPointVector and VipNDArray to VipComplexPointVector

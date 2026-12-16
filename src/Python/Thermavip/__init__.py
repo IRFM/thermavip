@@ -723,6 +723,27 @@ class VipPlayer:
         widget.show()
 
 
+class VipVTKPlayer(VipPlayer):
+    
+    FIELD_DATA = 0
+    POINT_DATA = 1
+    CELL_DATA = 2
+    
+
+    def __init__(self, pl = 0):
+
+        if type(pl) == int:
+            super().__init__(pl)
+        elif issubclass(type(pl),VipPlayer):
+            super().__init__(pl.id)
+        else:
+            raise RuntimeError("invalid constructor argument")
+
+    def set_display_attribute(self, attribute_type : int, name : str, component: int):
+        """Set 
+        """
+        call_thermavip_fun("set_display_attribute", (self.id, attribute_type, name, component))
+
 
 class VipWorkspace:
     """
