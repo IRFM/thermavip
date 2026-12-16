@@ -1123,20 +1123,34 @@ bool VideoDecoder::MoveNextFrame(bool decode_frame)
 const VideoDecoder::ArrayType& VideoDecoder::GetFrameByNumber(std::int64_t number)
 {
 	static const ArrayType empty_image;
-	if ((std::int64_t)number + 1 == m_frame_pos)
+	if (number < 0)
+		return empty_image;
+
+	if (m_frame_pos > 0 && number == m_frame_pos - 1)
 		return m_image;
 
-	if ((std::int64_t)number != m_frame_pos) {
-		if (number > m_frame_pos && (number - m_frame_pos) <= 8) {
-			while (m_frame_pos != number)
-				MoveNextFrame(false);
+	if (number != m_frame_pos) {
+		// After EOF or an error, -1 means the decoder needs a real seek.
+		// It is not a position one frame before frame zero.
+		if (m_frame_pos >= 0 && number > m_frame_pos && number - m_frame_pos <= 8) {
+			while (m_frame_pos < number) {
+				if (!MoveNextFrame(false)) {
+					m_frame_pos = -1;
+					return empty_image;
+				}
+			}
 		}
-		else
-			SeekTime(number / m_fps);
+		else {
+			SeekFrame(number);
+			if (m_frame_pos != number)
+				return empty_image;
+		}
 	}
 
-	if (!MoveNextFrame())
+	if (!MoveNextFrame()) {
+		m_frame_pos = -1;
 		return empty_image;
+	}
 	return m_image;
 }
 
@@ -1148,7 +1162,10 @@ static int64_t FrameToPts(AVStream* pavStream, int64_t frame)
 void VideoDecoder::SeekFrame(std::int64_t pos)
 {
 	if (pos == 0) {
-		av_seek_frame(pFormatCtx, videoStream, (int64_t)(pos) * 12800ull, AVSEEK_FLAG_BACKWARD);
+		if (av_seek_frame(pFormatCtx, videoStream, 0, AVSEEK_FLAG_BACKWARD) < 0) {
+			m_frame_pos = -1;
+			return;
+		}
 		avcodec_flush_buffers(pCodecCtx);
 		m_frame_pos = 0;
 		m_time_pos = 0;
@@ -1435,6 +1452,8 @@ bool VipMPEGLoader::readData(qint64 time)
 		// temporal device (mpeg file)
 		if (deviceType() == Temporal) {
 			const auto& ar = m_decoder->GetFrameByTime(time * 0.000000001);
+			if (ar.isEmpty())
+				return false;
 			VipAnyData out = create(vipToVariant(ar));
 			outputAt(0)->setData(out);
 			return true;

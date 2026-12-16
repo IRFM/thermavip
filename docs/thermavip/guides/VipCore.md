@@ -535,9 +535,9 @@ The installed SDK determines which additional device and processing classes are 
 
 | Example or reference | What to look for |
 | --- | --- |
-| [Archive tests](../src/Tests/Core/Archive/TestArchive.cpp) | XML roots, binary round trips, missing fields and error checks. |
-| [Processing tests](../src/Tests/Core/ProcessingObject/TestProcessingObject.cpp) | Input freshness, queue limits, synchronous updates, worker completion and composed processings. |
-| [StreamingCurvePipeline](../src/Examples/Gui/StreamingCurvePipeline/main.cpp) | Connect a live source to a curve display. |
-| [StreamingMandelbrotPipeline](../src/Examples/Gui/StreamingMandelbrotPipeline/main.cpp) | Feed processing and display branches from a streaming image source. |
-| [Temporal Mandelbrot reader](../src/Examples/Gui/TemporalMandelbrotPipeline/mandelbrot.h) | Implement a generated video with position-to-time mapping and timestamped output. |
-| [VipCore sources](../src/Core) and [original Core guide](../docs/core.md) | Public declarations, implementations and further examples. |
+| [Archive tests](../../../src/Tests/Core/Archive/TestArchive.cpp) | XML roots, binary round trips, missing fields and error checks. |
+| [Processing tests](../../../src/Tests/Core/ProcessingObject/TestProcessingObject.cpp) | Input freshness, queue limits, synchronous updates, worker completion and composed processings. |
+| [StreamingCurvePipeline](../../../src/Examples/Gui/StreamingCurvePipeline/main.cpp) | Connect a live source to a curve display. |
+| [StreamingMandelbrotPipeline](../../../src/Examples/Gui/StreamingMandelbrotPipeline/main.cpp) | Feed processing and display branches from a streaming image source. |
+| [Temporal Mandelbrot reader](../../../src/Examples/Gui/TemporalMandelbrotPipeline/mandelbrot.h) | Implement a generated video with position-to-time mapping and timestamped output. |
+

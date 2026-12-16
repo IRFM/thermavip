@@ -1095,24 +1095,27 @@ void VipPlotRasterData::setData(const QVariant& v)
 		}
 	}
 
+	// Publish scalar pixels independently of the previous frame. Standard
+	// dense arrays retain their copy-on-write handle, including builder buffers.
+	// Views may borrow storage even when contiguous. Snapshot them before
+	// the first display as well as on subsequent frames and geometry changes.
+	if (!rgb && _new.isArray() && !d_data->empty_data) {
+		const VipNDArray& input = static_cast<const ArrayConverter*>(_new.d_data->converter)->getArray();
+		if (input.isView() || !input.isUnstrided()) {
+			VipNDArray packed(input.dataType(), input.shape());
+			if (!input.convert(packed))
+				return;
+			_new = VipRasterData(packed, nrect.topLeft());
+		}
+		else if (sameArray && v.userType() != qMetaTypeId<VipNDArray>()) {
+			// A caller-supplied raster may be shared by multiple displays.
+			// Keep its pixels, but isolate per-item bounds and color-map caches.
+			_new = VipRasterData(input, nrect.topLeft());
+		}
+	}
+
 	if (sameArray) {
-		if (rgb)
-			setInternalData(QVariant::fromValue(_new));
-		else {
-			const VipNDArray _ne = _new.extract(nrect);
-			dataLock()->lock();
-			const QRectF bounding = current.boundingRect();
-			const VipNDArray _cur = current.extract(bounding);
-			// copy ND array content
-			if (_cur.isUnstrided() && _ne.isUnstrided() && vipIsArithmetic(_cur.dataType()) && _cur.handle()->ref <= 3)
-				memcpy((void*)_cur.data(), _ne.constData(), _ne.size() * _ne.dataSize());
-			else
-				_ne.convert(const_cast<VipNDArray&>(_cur));
-			dataLock()->unlock();
-
-			const QImage precompute_img = current.d_data->precomputed.image;
-			current = VipRasterData(_cur, bounding.topLeft());
-
+		if (!rgb) {
 			// Optimize color map computation if the color scale only has this item
 			{
 				Locker locker(*dataLock());
@@ -1123,7 +1126,7 @@ void VipPlotRasterData::setData(const QVariant& v)
 						// Compute interval
 						auto validInterval = map->validInterval();
 						dataLock()->unlock();
-						interval = current.bounds(validInterval);
+						interval = _new.bounds(validInterval);
 						dataLock()->lock();
 					}
 
@@ -1134,22 +1137,20 @@ void VipPlotRasterData::setData(const QVariant& v)
 
 							dataLock()->unlock();
 
-							current.d_data->precomputed.image = precompute_img;
-
 							// Do the heavy computation without holding the lock: histogram computation + convert to rgb
-							if (this->computeImage(current, interval, this->sceneMap(), d_data->precompute_tmp, current.d_data->precomputed)) {
+							if (this->computeImage(_new, interval, this->sceneMap(), d_data->precompute_tmp, _new.d_data->precomputed)) {
 								dataLock()->lock();
-								current.d_data->precomputed.axisRects = VipInterval::toRect(VipAbstractScale::scaleIntervals(axes()));
-								current.d_data->precomputed.gripInterval = interval;
-								current.d_data->precomputed.colorMapHash = linear->hashValue();
+								_new.d_data->precomputed.axisRects = VipInterval::toRect(VipAbstractScale::scaleIntervals(axes()));
+								_new.d_data->precomputed.gripInterval = interval;
+								_new.d_data->precomputed.colorMapHash = linear->hashValue();
 							}
 							else
 								dataLock()->lock();
 						}
 				}
 			}
-			setInternalData(QVariant::fromValue(current));
 		}
+		setInternalData(QVariant::fromValue(_new));
 	}
 	else {
 		d_data->empty_data = false;

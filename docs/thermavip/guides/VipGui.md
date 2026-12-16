@@ -8,7 +8,7 @@ The distinction between the data, the player and the workspace is useful through
 
 The figure from the original guide shows Thermavip with the WEST plugins and the dark skin. The numbered parts identify the application widgets. The available tools and players depend on the loaded plugins.
 
-![Annotated Thermavip main window showing the application toolbars, docks, workspace tabs, playback controls and players](images/main_interface_annotated.png)
+![Annotated Thermavip main window showing the application toolbars, docks, workspace tabs, playback controls and players](../../../docs/images/main_interface_annotated.png)
 
 | Figure | Widget | Access or purpose |
 | --- | --- | --- |
@@ -402,19 +402,19 @@ The links refer to revision `81363ac` of the `audit-remediation` branch.
 | Search helper contract, lookup order and built-in commands | [VipSearchLineEdit.h][search-h] · [VipSearchLineEdit.cpp][search-cpp] |
 | Complete example plugin | [Plugin declarations][example-h] · [Plugin implementation][example-cpp] · [CMake configuration][example-cmake] |
 
-[area-h]: ../src/Gui/VipDisplayArea.h
-[area-cpp]: ../src/Gui/VipDisplayArea.cpp
-[drag-h]: ../src/Gui/VipDragWidget.h
-[drag-cpp]: ../src/Gui/VipDragWidget.cpp
-[player-h]: ../src/Gui/VipPlayer.h
-[player-cpp]: ../src/Gui/VipPlayer.cpp
-[gui-h]: ../src/Gui/VipGui.h
-[gui-cpp]: ../src/Gui/VipGui.cpp
-[dock-h]: ../src/Gui/VipToolWidget.h
-[dock-cpp]: ../src/Gui/VipToolWidget.cpp
-[search-h]: ../src/Gui/VipSearchLineEdit.h
-[search-cpp]: ../src/Gui/VipSearchLineEdit.cpp
-[vtk-cpp]: ../src/Gui/VipVTKPlayer.cpp
-[example-h]: ../src/Examples/Gui/SimpleGuiPlugin/plugin.h
-[example-cpp]: ../src/Examples/Gui/SimpleGuiPlugin/plugin.cpp
-[example-cmake]: ../src/Examples/Gui/SimpleGuiPlugin/CMakeLists.txt
+[area-h]: ../../../src/Gui/VipDisplayArea.h
+[area-cpp]: ../../../src/Gui/VipDisplayArea.cpp
+[drag-h]: ../../../src/Gui/VipDragWidget.h
+[drag-cpp]: ../../../src/Gui/VipDragWidget.cpp
+[player-h]: ../../../src/Gui/VipPlayer.h
+[player-cpp]: ../../../src/Gui/VipPlayer.cpp
+[gui-h]: ../../../src/Gui/VipGui.h
+[gui-cpp]: ../../../src/Gui/VipGui.cpp
+[dock-h]: ../../../src/Gui/VipToolWidget.h
+[dock-cpp]: ../../../src/Gui/VipToolWidget.cpp
+[search-h]: ../../../src/Gui/VipSearchLineEdit.h
+[search-cpp]: ../../../src/Gui/VipSearchLineEdit.cpp
+[vtk-cpp]: ../../../src/Gui/VipVTKPlayer.cpp
+[example-h]: ../../../src/Examples/Gui/SimpleGuiPlugin/plugin.h
+[example-cpp]: ../../../src/Examples/Gui/SimpleGuiPlugin/plugin.cpp
+[example-cmake]: ../../../src/Examples/Gui/SimpleGuiPlugin/CMakeLists.txt

@@ -1,6 +1,4 @@
-# VipLogging library
-
-The VipLogging library provides a few helper functions/macros to log information to the console, a file and/or the main Graphical Interface of Thermavip.
+# VipLogging for Thermavip plugins
 
 Use the `VIP_LOG_*` macros to report what your plugin is doing in Thermavip’s **Console** tool window. Use `vip_debug()` for an optional trace in the terminal that launched Thermavip. Include `<VipLogging.h>` to use all five macros.
 
@@ -60,4 +58,4 @@ The two switches are independent. `--debug` enables terminal traces for an alrea
 
 ## Source reference
 
-Thermavip [Logging macros](../src/Logging/VipLogging.h) · [Terminal trace macro](../src/VipConfig.h)
+[Logging macros](../../../src/Logging/VipLogging.h) · [Terminal trace macro](../../../src/VipConfig.h)

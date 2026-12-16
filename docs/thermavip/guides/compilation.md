@@ -158,4 +158,4 @@ install(TARGETS SimplePlugin
 ```
 to install the plugin in the right location.
 
-Check the [Core](core.md) library documentation for a full example of cmake file used to build a plugin.
+Check the [Core](VipCore.md) library documentation for a full example of cmake file used to build a plugin.

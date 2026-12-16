@@ -1,4 +1,4 @@
-# VipDataType library
+# DataType library
 
 The *VipDataType* library defines the data structures commonly exchanged between Thermavip plugins. The choice of type depends on what one sample represents. For example, a temperature image is a two-dimensional array with one numeric value per pixel. A temperature trace is a point vector with one time and one temperature per sample. A temperature histogram is a vector of bins with one interval and one count per bin.
 
@@ -9,10 +9,6 @@ The *VipDataType* library defines the data structures commonly exchanged between
 | Curve with real or complex values | `VipPointVector`, `VipComplexPointVector` | `VipVectors.h` |
 | Histogram | `VipIntervalSampleVector` | `VipHistogram.h` |
 | Region of interest (ROI) or group of annotations | `VipShape`, `VipSceneModel` | `VipSceneModel.h` |
-
-The classes `VipPointVector`, `VipIntervalSampleVector` and `VipNDArray` internally use *Copy On Write (COW)* to avoid unnecessary allocations and copies. The classes `VipShape` and `VipSceneModel` use explicit sharing. This means that modifying one object will change all copies.
-
-All of these types can be stored into `QVariant` objects. Most of them are serializable through `QDataStream` and `QTextStream`, and convertible to `QString` or `QByteArray`.
 
 For a plugin built with CMake, link the target with `target_link_libraries(MyPlugin PRIVATE VipDataType)`, using your plugin’s target name. Include the headers for the types and algorithms you use.
 
@@ -360,6 +356,3 @@ Use `scene.groups()` to list the group names and `scene.shapes(group)` to retrie
 
 `VipUtils.h` declares binary (`QDataStream`) and text (`QTextStream`) stream operators for real point vectors, complex point vectors and histogram samples stored in a vector. `VipNDArray` also provides `save()` and `load()` for files or Qt devices. Check the returned boolean before using loaded data or reporting a successful save.
 
-## Source reference
-
-Based on [VipDataType headers and implementations](../src/DataType).

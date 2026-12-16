@@ -383,15 +383,15 @@ For selection and tooltips, give the item an appropriate hit shape. Notify the a
 
 ## Examples
 
-The following links point to the source used for this guide, on `audit-remediation` at revision `81363ac72c`.
+The following links point to the source used for this guide.
 
 | Example | What it demonstrates |
 | --- | --- |
-| [Gallery](../docs/gallery.md), [curve styles](../src/Examples/Plotting/CurveStyles/main.cpp), [histogram styles](../src/Examples/Plotting/HistogramStyles/main.cpp) | Plot types, symbols, fills and representations of bins. |
-| [Axes](../src/Examples/Plotting/Axes/main.cpp), [stacked traces](../src/Examples/Plotting/VStack/main.cpp) | Multiple scales, polar coordinates and separate y ranges. |
-| [CurveStreaming2](../src/Examples/Plotting/CurveStreaming2/main.cpp), [HeavyCurveStreaming](../src/Examples/Plotting/HeavyCurveStreaming/main.cpp) | Worker-produced data and the cost of drawing many changing curves. |
-| [StreamingMandelbrot](../src/Examples/Plotting/StreamingMandelbrot/main.cpp), [SceneModel](../src/Examples/Plotting/SceneModel/main.cpp) | Frame replacement, color maps and interactive regions. |
-| [StyleSheet](../src/Examples/Plotting/StyleSheet/main.cpp) | Themes for curves, bars, pies, histograms and images. |
-| [StreamingCurvePipeline](../src/Examples/Gui/StreamingCurvePipeline/main.cpp) | A VipCore generator and several display processings connected to one plot. |
-| [VTK view](../src/Plotting/VipVTKGraphicsView.h), [VTK plot and display items](../src/Plotting/VipDisplayVTKObject.h) | The public interfaces for rendering and inspecting 3D objects. |
+| [Gallery](gallery.md), [curve styles](../../../src/Examples/Plotting/CurveStyles/main.cpp), [histogram styles](../../../src/Examples/Plotting/HistogramStyles/main.cpp) | Plot types, symbols, fills and representations of bins. |
+| [Axes](../../../src/Examples/Plotting/Axes/main.cpp), [stacked traces](../../../src/Examples/Plotting/VStack/main.cpp) | Multiple scales, polar coordinates and separate y ranges. |
+| [CurveStreaming2](../../../src/Examples/Plotting/CurveStreaming2/main.cpp), [HeavyCurveStreaming](../../../src/Examples/Plotting/HeavyCurveStreaming/main.cpp) | Worker-produced data and the cost of drawing many changing curves. |
+| [StreamingMandelbrot](../../../src/Examples/Plotting/StreamingMandelbrot/main.cpp), [SceneModel](../../../src/Examples/Plotting/SceneModel/main.cpp) | Frame replacement, color maps and interactive regions. |
+| [StyleSheet](../../../src/Examples/Plotting/StyleSheet/main.cpp) | Themes for curves, bars, pies, histograms and images. |
+| [StreamingCurvePipeline](../../../src/Examples/Gui/StreamingCurvePipeline/main.cpp) | A VipCore generator and several display processings connected to one plot. |
+| [VTK view](../../../src/Plotting/VipVTKGraphicsView.h), [VTK plot and display items](../../../src/Plotting/VipDisplayVTKObject.h) | The public interfaces for rendering and inspecting 3D objects. |
 

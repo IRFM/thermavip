@@ -40,6 +40,21 @@
 #include <limits>
 #include <memory>
 
+/// @brief Base class for VipNDArrayBuilder
+class VipBaseNDArrayBuilder
+{
+public:
+	VipBaseNDArrayBuilder() = default;
+	virtual ~VipBaseNDArrayBuilder() = default;
+	virtual void init(const VipNDArrayShape& shape, size_t max_buffers = std::numeric_limits<size_t>::max()) = 0;
+	virtual bool isNull() const noexcept = 0;
+	virtual auto dataType() const -> int = 0;
+	virtual auto shape() const noexcept -> const VipNDArrayShape& = 0;
+	virtual auto maxBuffers() const noexcept -> size_t = 0;
+
+	virtual VipNDArray make() = 0;
+};
+
 /// @brief Helper class use to make VipNDArray of fixed type and shape.
 ///
 /// VipNDArrayBuilder is mostly used by video devices to create the output image.
@@ -47,7 +62,7 @@
 /// that the video streaming will avoid most heavy allocations by reusing allocated
 /// pixels accross video image. This is especially impactful for full HD videos.
 template<class T>
-class VipNDArrayBuilder
+class VipNDArrayBuilder : public VipBaseNDArrayBuilder
 {
 	struct Data
 	{
@@ -90,6 +105,7 @@ public:
 		static VipNDArrayShape inst;
 		return d_data ? d_data->shape : inst;
 	}
+	auto dataType() const -> int { return qMetaTypeId<T>(); }
 	auto maxBuffers() const noexcept { return d_data ? d_data->max_buffers : (size_t)0; }
 
 	/// @brief Returns a VipNDArray of given shape and type.

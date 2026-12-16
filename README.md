@@ -24,19 +24,16 @@ Below screenshot shows an example of software built based on Thermavip SDK for t
 
 ![Thermavip](docs/images/thermavip.png)
 
-Thermavip is based on a [versatile software architecture](docs/architecture.md) composed of a C++  SDK and a plugin mechanism based on [Qt](https://www.qt.io/) only. Currently, the SDK is composed of 6 libraries:
+Thermavip is based on a [versatile software architecture](docs/thermavip/guides/architecture.md) composed of a C++  SDK and a plugin mechanism based on [Qt](https://www.qt.io/) only. Currently, the SDK is composed of 6 libraries:
 -	Generic libraries that can be used outside *Thermavip* application, like any third party library:
-	-	[Logging](docs/logging.md): logging to file/console/GUI tools
-	-	[DataType](docs/datatype.md): base data types manipulated by Thermavip (N-D arrays, vector of points, scene models...)
-	-	[Core](docs/core.md): asynchronous agents library based on dataflow, archiving, plugin mechanism
-	-	[Plotting](docs/plotting.md): high performance plotting library for offline/firm real-time display of multi-sensor data
+	-	[Logging](docs/thermavip/guides/VipLogging.md): logging to file/console/GUI tools
+	-	[DataType](docs/thermavip/guides/VipDataType.md): base data types manipulated by Thermavip (N-D arrays, vector of points, scene models...)
+	-	[Core](docs/thermavip/guides/VipCore.md): asynchronous agents library based on dataflow, archiving, plugin mechanism
+	-	[Plotting](docs/thermavip/guides/VipPlotting.md): high performance plotting library for offline/firm real-time display of multi-sensor data
 -	Libraries strongly connected to the *Thermavip* application:
-	-	[Gui](docs/gui.md): base graphical components (main window, players...)
-	-	[Annotation](docs/annotation.md): graphical components used to annotate IR videos, upload annotations to JSON files or to a MySQL/SQLite DB, query and display annotations from a DB.
+	-	[Gui](docs/thermavip/guides/VipGui.md): base graphical components (main window, players...)
+	-	[Annotation](docs/thermavip/guides/VipAnnotation.md): graphical components used to annotate IR videos, upload annotations to JSON files or to a MySQL/SQLite DB, query and display annotations from a DB.
 
-
-The basic *Thermavip* application, without plugins, provides at least the necessary features dedicated to video annotation.
-Note that this requires to build *Thermavip* with the [librir](https://github.com/IRFM/librir) library (see [build](docs/compilation.md) notes).
 
 Thermavip framework is meant to build desktop applications at it relies on [Qt Widgets](https://doc.qt.io/qt-6/qtwidgets-index.html) and do not use Qt Quick.
 
@@ -44,8 +41,8 @@ Thermavip framework is meant to build desktop applications at it relies on [Qt W
 
 To compile and run *Thermavip*, you need a valid Qt 6 installation. Qt 6.8.3 is the version the
 continuous integration builds, on Linux, Windows and macOS x86_64. Qt 5.15.2 is built and tested on
-the same three platforms, and its lanes block like every other one. See the [CI notes](docs/ci.md).
-Qt needs to be compiled with the desktop opengl option, and with mysql support if you wish to use the [Annotation](docs/annotation.md) library with a MySQL database.
+the same three platforms, and its lanes block like every other one. See the [CI notes](docs/thermavip/guides/ci.md).
+Qt needs to be compiled with the desktop opengl option, and with mysql support if you wish to use the [Annotation](docs/thermavip/guides/VipAnnotation.md) library with a MySQL database.
 
 You can download Qt source code from this [website](https://download.qt.io/archive/qt/).
 
@@ -55,15 +52,15 @@ Default plugins shipped within the git reprository rely on the [HDF5](https://ww
 
 ## Compilation
 
-*Thermavip* compilation relies on cmake. See this [page](docs/compilation.md) for more details.
+*Thermavip* compilation relies on cmake. See this [page](docs/thermavip/guides/compilation.md) for more details.
 
 The continuous integration, the test tree and the memory checkers are described in the
-[CI notes](docs/ci.md).
+[CI notes](docs/thermavip/guides/ci.md).
 
 ## Get started
 
 Check one of the numerous [examples](src/Examples) to get started.
-You can also check the [gallery](docs/gallery.md) to see the plotting capabilities.
+You can also check the [gallery](docs/thermavip/guides/gallery.md) to see the plotting capabilities.
 
 If you just wish to use the plotting capabilities of Thermavip, the following example shows how to stream 100 curves of 10000 points each in the same window:
 

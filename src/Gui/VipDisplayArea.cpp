@@ -4967,15 +4967,15 @@ void VipMainWindow::closeEvent(QCloseEvent* evt)
 			}
 		}
 		else if (res == QMessageBox::No) {
-			// Declining to save today used to delete the session saved on a previous
-			// close, which the question gives no reason to expect. Keep it.
 			saveSession(baseSession, MainWindow, MainWindowState | Plugins | Settings);
+			QFile::remove(lastSession);
 		}
 		else
 			no_close = true;
 	}
 	else {
 		saveSession(baseSession, MainWindow, MainWindowState | Plugins | Settings);
+		QFile::remove(lastSession);
 	}
 
 	if (no_close)

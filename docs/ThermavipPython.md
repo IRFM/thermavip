@@ -423,10 +423,10 @@ This chapter describes the `audit-remediation` source at revision `81363ac`. The
 | Conversion of curves, histograms, images and metadata | [Python data bridge][conversion] |
 | Opening data, player operations, docks and preference pages | [GUI bridge][gui] · [Widget callbacks][callbacks] |
 
-[package]: ../src/Python/Thermavip
-[loader]: ../src/Core/VipPlugin.cpp
-[startup]: ../src/Thermavip/main.cpp
-[processing]: ../src/Core/VipPyProcessing.cpp
-[conversion]: ../src/Core/VipPyOperation.cpp
-[gui]: ../src/Gui/VipPyThermavipModule.cpp
-[callbacks]: ../src/Gui/VipPythonManager.cpp
+[package]: https://github.com/IRFM/thermavip/tree/81363ac72cadec92c0add1f09353d75887a8c958/src/Python/Thermavip
+[loader]: https://github.com/IRFM/thermavip/blob/81363ac72cadec92c0add1f09353d75887a8c958/src/Core/VipPlugin.cpp
+[startup]: https://github.com/IRFM/thermavip/blob/81363ac72cadec92c0add1f09353d75887a8c958/src/Thermavip/main.cpp
+[processing]: https://github.com/IRFM/thermavip/blob/81363ac72cadec92c0add1f09353d75887a8c958/src/Core/VipPyProcessing.cpp
+[conversion]: https://github.com/IRFM/thermavip/blob/81363ac72cadec92c0add1f09353d75887a8c958/src/Core/VipPyOperation.cpp
+[gui]: https://github.com/IRFM/thermavip/blob/81363ac72cadec92c0add1f09353d75887a8c958/src/Gui/VipPyThermavipModule.cpp
+[callbacks]: https://github.com/IRFM/thermavip/blob/81363ac72cadec92c0add1f09353d75887a8c958/src/Gui/VipPythonManager.cpp
