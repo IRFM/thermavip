@@ -5968,6 +5968,11 @@ void VipVTKPlayer::setTrackingEnable(bool enable)
 	d_data->tracking->blockSignals(false);
 }
 
+bool VipVTKPlayer::isTrackingEnabled() const
+{
+	return d_data->view->trackingEnabled();
+}
+
 void VipVTKPlayer::saveImage()
 {
 	QString filename = VipFileDialog::getSaveFileName(nullptr, "Save screen in image", "Image file (*.bmp *.png *.jpg *.jpeg *.tif *.tiff)");

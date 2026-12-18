@@ -106,7 +106,7 @@ public:
 		return d_data ? d_data->shape : inst;
 	}
 	auto dataType() const -> int { return qMetaTypeId<T>(); }
-	auto maxBuffers() const noexcept { return d_data ? d_data->max_buffers : (size_t)0; }
+	auto maxBuffers() const noexcept -> size_t { return d_data ? d_data->max_buffers : (size_t)0; }
 
 	/// @brief Returns a VipNDArray of given shape and type.
 	/// Attempt to resuse the memory that was deallocated by

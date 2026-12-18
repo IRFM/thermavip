@@ -497,8 +497,6 @@ private Q_SLOTS:
 	void selectionChanged();
 	void AttributeSelectionChanged();
 
-
-
 private:
 	void ClearAnnotations();
 	void DisplaySelectedAnnotatedAttribue(bool display);
@@ -525,8 +523,6 @@ private:
 
 VIP_GUI_EXPORT VipVTKPlayerToolWidget* vipGetVTKPlayerToolWidget(VipMainWindow* parent = nullptr);
 
-
-
 class VIP_GUI_EXPORT VipCubeAxesActorWidget : public QWidget
 {
 	Q_OBJECT
@@ -548,16 +544,14 @@ private:
 	VIP_DECLARE_PRIVATE_DATA();
 };
 
-
-
 /// @brief Global display options for all VipVTKPlayer
 class VIP_GUI_EXPORT VipVTKPlayerOptions
 {
 public:
-	bool lighting = true;	// Add lighting by default to all VipVTKPlayer
+	bool lighting = true;	       // Add lighting by default to all VipVTKPlayer
 	bool orientationWidget = true; // Show orientation widget by default to all VipVTKPlayer
 	bool showHideFOVItems = false; // Show cameras in 3D object browser by default
-	bool decimateOnMove = true; // Decimate the 3D objects on mouse move to fasten camera changes
+	bool decimateOnMove = true;    // Decimate the 3D objects on mouse move to fasten camera changes
 
 	void save(VipArchive&) const;
 	void restore(VipArchive&);
@@ -565,7 +559,6 @@ public:
 	static void set(const VipVTKPlayerOptions&);
 	static const VipVTKPlayerOptions& get();
 };
-
 
 /// @brief Player class for representing VTK 3D objects.
 ///
@@ -612,6 +605,7 @@ public:
 	virtual void showAxes(bool);
 	bool isSharedCamera() const;
 	bool isAutoCamera() const;
+	bool isTrackingEnabled() const;
 
 	// For session saving/loading only
 	void setPendingVisibleFOV(const QStringList& names);
@@ -633,7 +627,7 @@ public Q_SLOTS:
 	void setLighting(bool);
 	void setDecimateOnMove(bool);
 	void extractROIs();
-	
+
 Q_SIGNALS:
 	void displayedAttributeChanged();
 
@@ -652,7 +646,6 @@ private:
 };
 
 VIP_REGISTER_QOBJECT_METATYPE(VipVTKPlayer*)
-
 
 /// @brief Options for VTK players and 3D objects display
 class VIP_GUI_EXPORT VipVTKPlayerOptionPage : public VipPageOption

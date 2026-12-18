@@ -763,7 +763,7 @@ void VipPyProcessing::mergeData(int, int)
 	// execute actual processing code
 	QString code = propertyAt(1)->data().value<QString>();
 	cmds << vipCExecCode(code, "code");
-	
+
 	QVariant res = VipPyInterpreter::instance()->sendCommands(cmds).value(d_data->maxExecutionTime);
 	d_data->lastError = res.value<VipPyError>();
 	if (!d_data->lastError.isNull()) {
@@ -780,13 +780,13 @@ void VipPyProcessing::mergeData(int, int)
 	cmds << vipCRetrieveObject("stylesheet");
 	cmds << vipCRetrieveObject("name");
 	cmds << vipCRetrieveObject("attributes");
-	VipPyInterpreter::instance()->sendCommands(cmds).value(d_data->maxExecutionTime);
+	res = VipPyInterpreter::instance()->sendCommands(cmds).value(d_data->maxExecutionTime);
 
 	QVariantMap map = res.value<QVariantMap>();
 	QVariant value = map["this"];
 
-	//TEST
-	//int type = value.userType();
+	// TEST
+	// int type = value.userType();
 
 	// output conversion
 	// specific cases: VipNDArray to VipPointVector and VipNDArray to VipComplexPointVector
@@ -1259,14 +1259,11 @@ void VipPyWrapperProcessing::resetProcessing()
 		setLastError();
 }
 
-
-
-
 #include <mutex>
 #include <map>
 
 static std::mutex _io_devices_mutex;
-static std::map<std::uint64_t,QPointer<VipPyWrapperIODevice>> _io_devices;
+static std::map<std::uint64_t, QPointer<VipPyWrapperIODevice>> _io_devices;
 
 void add_device(uint64_t key, VipPyWrapperIODevice* d)
 {
@@ -1290,7 +1287,6 @@ VipPyWrapperIODevice* get_device(uint64_t key)
 	}
 	return nullptr;
 }
-
 
 class VipPyWrapperIODevice::PrivateData
 {
@@ -1316,7 +1312,7 @@ VipPyWrapperIODevice::VipPyWrapperIODevice(QObject* parent)
 	VIP_CREATE_PRIVATE_DATA();
 }
 
-VipPyWrapperIODevice::~VipPyWrapperIODevice() 
+VipPyWrapperIODevice::~VipPyWrapperIODevice()
 {
 	close();
 	if (d_data->widget)
@@ -1337,7 +1333,7 @@ QObject* VipPyWrapperIODevice::widget()
 		return nullptr;
 	if (VipPyError err = VipPyError(compute_error_t{}))
 		return nullptr;
-	QObject * obj = vipQObjectFromPython(ret);
+	QObject* obj = vipQObjectFromPython(ret);
 	if (obj && obj->isWidgetType()) {
 		d_data->widget = obj;
 		connect(obj, SIGNAL(destroyed(QObject*)), this, SLOT(deleteLater()));
@@ -1442,8 +1438,8 @@ void VipPyWrapperIODevice::updateDeviceOutput(quint64 addr, const QString& name,
 
 void VipPyWrapperIODevice::updateOutput(const QString& name, int index)
 {
-	//TODO:
-	// update output for streaming device
+	// TODO:
+	//  update output for streaming device
 
 	VipPyClearError clear;
 	VipGILLocker lock;
@@ -1465,7 +1461,6 @@ void VipPyWrapperIODevice::updateOutput(const QString& name, int index)
 		auto io = d_data->object.callMember("get_io", QVariantList() << name);
 		mout->at(index)->setData(vipAnyDataFromPython(io.at(index), this));
 	}
-
 }
 
 void VipPyWrapperIODevice::apply()
@@ -1512,12 +1507,10 @@ VipIODevice::OpenModes VipPyWrapperIODevice::supportedModes() const
 	return d_data->supported_modes;
 }
 
-
-
 bool VipPyWrapperIODevice::computeInternalValues()
 {
 	auto mode = d_data->object.getMember("supported_modes").toVariant().toInt();
-	if (VipPyError err = VipPyError(compute_error_t{})) 
+	if (VipPyError err = VipPyError(compute_error_t{}))
 		return false;
 	if (mode > (int)(Append | ReadOnly | WriteOnly) || mode < 0)
 		return false;
@@ -1537,7 +1530,7 @@ bool VipPyWrapperIODevice::computeInternalValues()
 		d_data->timeWindow.push_back(VipTimeRange(lst[0].toLongLong(), lst[1].toLongLong()));
 		return true;
 	}
-	
+
 	for (const QVariant& v : lst) {
 		const auto range = v.value<QVariantList>();
 		if (range.size() != 2)
@@ -1546,7 +1539,6 @@ bool VipPyWrapperIODevice::computeInternalValues()
 	}
 	return true;
 }
-
 
 bool VipPyWrapperIODevice::setPath(const QString& path)
 {

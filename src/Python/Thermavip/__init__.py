@@ -724,6 +724,8 @@ class VipPlayer:
 
 
 class VipVTKPlayer(VipPlayer):
+    """VipVTKPlayer wraps a 3D object player widget.
+    """
     
     FIELD_DATA = 0
     POINT_DATA = 1
@@ -739,10 +741,78 @@ class VipVTKPlayer(VipPlayer):
         else:
             raise RuntimeError("invalid constructor argument")
 
-    def set_display_attribute(self, attribute_type : int, name : str, component: int):
-        """Set 
+    def set_display_attribute(self, attribute_type : int, name : str, component: int = 0):
+        """Set the currently displayed attribute in the VTK player.
+        attribute_type is one of FIELD_DATA, POINT_DATA or CELL_DATA.
+        name is the attribute (or VTK array) name.
+        component if the array component index (if any).
         """
         call_thermavip_fun("set_display_attribute", (self.id, attribute_type, name, component))
+
+    def unset_display_attribute(self):
+        """Unset the currently displayed attribute (display CAD objects only). 
+        """
+        call_thermavip_fun("unset_display_attribute", (self.id,))
+
+    @property
+    def automatic_camera(self):
+        """Set/unset automatic camera management.
+        """
+        return call_thermavip_fun("automatic_camera", (self.id,))
+    
+    @automatic_camera.setter
+    def automatic_camera(self, enable: bool):
+        call_thermavip_fun("set_automatic_camera", (self.id,enable))
+
+    @property
+    def shared_camera(self):
+        """Set/unset shared camera.
+        """
+        return call_thermavip_fun("shared_camera", (self.id,))
+    
+    @shared_camera.setter
+    def shared_camera(self, enable: bool):
+        call_thermavip_fun("set_shared_camera", (self.id,enable))
+
+    @property
+    def tracking(self):
+        """Set/unset CAD object tracking.
+        """
+        return call_thermavip_fun("tracking", (self.id,))
+    
+    @tracking.setter
+    def tracking(self, enable: bool):
+        call_thermavip_fun("set_tracking", (self.id,enable))
+
+    @property
+    def lighting(self):
+        """Set/unset lighting.
+        """
+        return call_thermavip_fun("lighting", (self.id,))
+    
+    @lighting.setter
+    def lighting(self, enable: bool):
+        call_thermavip_fun("set_lighting", (self.id,enable))
+
+    @property
+    def orientation_widget(self):
+        """Show/hide orientation widget.
+        """
+        return call_thermavip_fun("orientation_widget", (self.id,))
+    
+    @orientation_widget.setter
+    def orientation_widget(self, enable: bool):
+        call_thermavip_fun("set_orientation_widget", (self.id,enable))
+
+    @property
+    def decimate_on_move(self):
+        """Enable/disable object decimation on camera move.
+        """
+        return call_thermavip_fun("decimate_on_move", (self.id,))
+    
+    @decimate_on_move.setter
+    def decimate_on_move(self, enable: bool):
+        call_thermavip_fun("set_decimate_on_move", (self.id,enable))
 
 
 class VipWorkspace:

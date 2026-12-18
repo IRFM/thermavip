@@ -365,7 +365,6 @@ static QStringList listPyDir(const QString& dir)
 	return res;
 }
 
-
 // tells if PyFinalize() has been called
 static bool __python_closed = false;
 
@@ -2341,6 +2340,7 @@ public:
 					r = vipSendPythonVariable(cmd.string, cmd.object, local);
 				else
 					r = vipRetrievePythonVariable(cmd.string, local);
+
 				if (!r.value<VipPyError>().isNull()) {
 					result = r;
 					goto end;

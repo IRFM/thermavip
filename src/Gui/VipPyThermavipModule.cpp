@@ -637,8 +637,8 @@ static QVariant display(const QVariantList& lst, const QVariantMap& kwargs) // c
 						if (ret.userType() != 0)
 							return ret;
 
-						//int type = any.data().userType();
-						//if (!(type == qMetaTypeId<VipPointVector>() || type == qMetaTypeId<VipIntervalSampleVector>()))
+						// int type = any.data().userType();
+						// if (!(type == qMetaTypeId<VipPointVector>() || type == qMetaTypeId<VipIntervalSampleVector>()))
 						//	return error("unsupported data for plot player");
 
 						if (auto* res = findAnyResource(plot, any.name()))
@@ -1381,7 +1381,7 @@ static QVariant playerToolBar(int player)
 
 static QVariant aspect_ratio(int player)
 {
-	VipPlotPlayer* pl = qobject_cast <VipPlotPlayer*>(findPlayer(player));
+	VipPlotPlayer* pl = qobject_cast<VipPlotPlayer*>(findPlayer(player));
 	if (!pl)
 		return error("invalid player id");
 	return static_cast<VipPlotArea2D*>(pl->viewer()->area())->widthOnHeightRatio();
@@ -2620,6 +2620,127 @@ static QVariant player_callback(const VipPyObjectPtr& fun)
 	return {};
 }
 
+#ifdef VIP_WITH_VTK
+
+static QVariant set_display_attribute(int player, int attribute_type, const QString& name, int component)
+{
+	auto* pl = qobject_cast<VipVTKPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+
+	if (attribute_type < 0 || attribute_type > VipVTKObject::Cell)
+		return error("invalid attribute type");
+	if (!pl->attributes()->setDisplayedAttribute((VipVTKObject::AttributeType)attribute_type, name, component))
+		return error("failed to set displayed attribute");
+	return {};
+}
+static QVariant unset_display_attribute(int player)
+{
+	auto* pl = qobject_cast<VipVTKPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+	pl->attributes()->unsetDisplayedAttribute();
+	return {};
+}
+
+static QVariant set_automatic_camera(int player, bool enable)
+{
+	auto* pl = qobject_cast<VipVTKPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+	pl->setAutoCamera(enable);
+	return {};
+}
+static QVariant automatic_camera(int player)
+{
+	auto* pl = qobject_cast<VipVTKPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+	return pl->isAutoCamera();
+}
+
+static QVariant set_shared_camera(int player, bool enable)
+{
+	auto* pl = qobject_cast<VipVTKPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+	pl->setSharedCamera(enable);
+	return {};
+}
+static QVariant shared_camera(int player)
+{
+	auto* pl = qobject_cast<VipVTKPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+	return pl->isSharedCamera();
+}
+
+static QVariant set_tracking(int player, bool enable)
+{
+	auto* pl = qobject_cast<VipVTKPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+	pl->setTrackingEnable(enable);
+	return {};
+}
+static QVariant tracking(int player)
+{
+	auto* pl = qobject_cast<VipVTKPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+	return pl->isTrackingEnabled();
+}
+
+static QVariant set_lighting(int player, bool enable)
+{
+	auto* pl = qobject_cast<VipVTKPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+	pl->setLighting(enable);
+	return {};
+}
+static QVariant lighting(int player)
+{
+	auto* pl = qobject_cast<VipVTKPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+	return pl->view()->lighting();
+}
+
+static QVariant set_orientation_widget(int player, bool enable)
+{
+	auto* pl = qobject_cast<VipVTKPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+	pl->setOrientationMarkerWidgetVisible(enable);
+	return {};
+}
+static QVariant orientation_widget(int player)
+{
+	auto* pl = qobject_cast<VipVTKPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+	return pl->view()->orientationMarkerWidgetVisible();
+}
+
+static QVariant set_decimate_on_move(int player, bool enable)
+{
+	auto* pl = qobject_cast<VipVTKPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+	pl->view()->setDecimateOnMove(enable);
+	return {};
+}
+static QVariant decimate_on_move(int player)
+{
+	auto* pl = qobject_cast<VipVTKPlayer*>(findPlayer(player));
+	if (!pl)
+		return error("invalid player id");
+	return pl->view()->decimateOnMove();
+}
+
+#endif
+
 static int registerFunctions()
 {
 	// Private functions
@@ -2646,6 +2767,24 @@ static int registerFunctions()
 	vipRegisterFunction(progress_set_text, "progress_set_text", {}, false);
 	vipRegisterFunction(progress_text, "progress_text", {}, false);
 	vipRegisterFunction(progress_canceled, "progress_canceled", {}, false);
+
+	// VTK player
+#ifdef VIP_WITH_VTK
+	vipRegisterFunction(vipMakeFunctionObject(set_display_attribute, "set_display_attribute"));
+	vipRegisterFunction(vipMakeFunctionObject(unset_display_attribute, "unset_display_attribute"));
+	vipRegisterFunction(vipMakeFunctionObject(set_automatic_camera, "set_automatic_camera"));
+	vipRegisterFunction(vipMakeFunctionObject(automatic_camera, "automatic_camera"));
+	vipRegisterFunction(vipMakeFunctionObject(set_shared_camera, "set_shared_camera"));
+	vipRegisterFunction(vipMakeFunctionObject(shared_camera, "shared_camera"));
+	vipRegisterFunction(vipMakeFunctionObject(set_tracking, "set_tracking"));
+	vipRegisterFunction(vipMakeFunctionObject(tracking, "tracking"));
+	vipRegisterFunction(vipMakeFunctionObject(set_lighting, "set_lighting"));
+	vipRegisterFunction(vipMakeFunctionObject(lighting, "lighting"));
+	vipRegisterFunction(vipMakeFunctionObject(set_orientation_widget, "set_orientation_widget"));
+	vipRegisterFunction(vipMakeFunctionObject(orientation_widget, "orientation_widget"));
+	vipRegisterFunction(vipMakeFunctionObject(set_decimate_on_move, "set_decimate_on_move"));
+	vipRegisterFunction(vipMakeFunctionObject(decimate_on_move, "decimate_on_move"));
+#endif
 
 	vipRegisterFunction(vipMakeFunctionObject(registerPyProcessing, "register_processing"));
 	vipRegisterFunction(vipMakeFunctionObject(playerType, "player_type"));
@@ -3157,11 +3296,6 @@ int _py_device_type(uint64_t addr)
 	return (int)dev->deviceType();
 }
 
-
-
-
-
-
 #include "VipPlotScatter.h"
 
 static VipPyObject& importThermavip()
@@ -3193,7 +3327,7 @@ static QVariant vipScatterPointVectorFromPython(void* object)
 	}
 	if (values.size() && values.size() != x.shape(0))
 		return QVariant::fromValue(VipErrorData("invalid values shape"));
-	
+
 	VipScatterPointVector ret;
 	for (qsizetype i = 0; i < x.shape(0); ++i) {
 		VipScatterPoint p;
@@ -3236,7 +3370,6 @@ static void* vipScatterPointVectorToPython(const QVariant& var)
 	}
 	return ret;
 }
-
 
 static int registerConverters()
 {
