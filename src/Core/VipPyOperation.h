@@ -44,6 +44,10 @@
 #include "VipProcessingObject.h"
 #include "VipCore.h"
 
+#ifdef VIP_WITH_VTK
+#include "VipVTKObject.h"
+#endif
+
 /// @brief Returns the Python data directory
 VIP_CORE_EXPORT QString vipGetPythonDirectory();
 /// @brief Returns the Python scripts directory
@@ -279,6 +283,18 @@ VIP_CORE_EXPORT bool vipPyIsIODevice(const VipPyObject& _class);
 VIP_CORE_EXPORT VipPyObject vipPythonFromQObject(QObject* obj);
 VIP_CORE_EXPORT QObject* vipQObjectFromPython(const VipPyObject& obj);
 VIP_CORE_EXPORT QObject* vipQObjectFromPython(const QVariant& obj);
+
+
+
+
+#ifdef VIP_WITH_VTK
+
+VIP_CORE_EXPORT VipPyObject vipPythonFromVTK(vtkObject* obj);
+VIP_CORE_EXPORT vtkObject* vipVTKFromPython(const QVariant& obj);
+VIP_CORE_EXPORT vtkObject* vipVTKFromPython(const VipPyObject& obj);
+
+#endif
+
 
 
 /// @brief Convert Python object (of type Thermavip.VipAnyData) to VipAnyData. The GIL must be held.

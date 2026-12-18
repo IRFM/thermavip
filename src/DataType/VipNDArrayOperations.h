@@ -380,7 +380,13 @@ namespace detail
 	{
 		static auto cast(const VipNDArray& a) noexcept
 		{
-			return VipNDArrayType<T>(a); 
+			//TEST
+			if (a.dataType() == qMetaTypeId<T>())
+				return VipNDArrayTypeView<T>(a);
+			else
+				return VipNDArrayTypeView<T>(a.convert(qMetaTypeId<T>()));
+
+			//return VipNDArrayType<T>(a); 
 		}
 	};
 

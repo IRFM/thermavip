@@ -380,7 +380,6 @@ public:
 	VipInterval validInterval;
 	VipImageData precomputed;
 	QImage rgbView; // A read-only view of this frame's owned RGB array.
-
 };
 
 template<class Converter>
@@ -510,6 +509,7 @@ public:
 	VipImageData bypassImageData;
 	QImage superimposeImage;
 	QImage backgroundImage;
+	QImage corrected;
 	double opacityFactor;
 	bool empty_data;
 
@@ -523,12 +523,10 @@ public:
 	qint64 modifiedTime;
 	QRectF modifiedRect;
 
-	
 	double contrast = 1.;
 	double brightness = 0.;
 	double gamma = 1.;
 	bool correctionsEnabled = true;
-
 
 	bool applyCorrections() const noexcept
 	{
@@ -563,9 +561,7 @@ VipPlotRasterData::VipPlotRasterData(const VipText& title)
 	this->setSelectedPen(Qt::NoPen);
 }
 
-VipPlotRasterData::~VipPlotRasterData()
-{
-}
+VipPlotRasterData::~VipPlotRasterData() {}
 
 bool VipPlotRasterData::setItemProperty(const char* name, const QVariant& value, const QByteArray& index)
 {
@@ -717,49 +713,7 @@ void VipPlotRasterData::drawSelected(QPainter* painter, const VipCoordinateSyste
 	VipPainter::drawPolygon(painter, poly);
 }
 
-/* static void convertToOpenGL(const QImage& src, QImage& dst)
-{
-
-	if (dst.size() != src.size()) {
-		dst = QImage(src.width(), src.height(), QImage::Format_ARGB32);
-	}
-	// dst.bits();
-	memcpy((void*)dst.bits(), src.bits(), src.width() * src.height() * 4);
-	return;
-
-	const int width = src.width();
-	const int height = src.height();
-	const uint* p = (const uint*)src.scanLine(src.height() - 1);
-	uint* q = (uint*)dst.scanLine(0);
-
-	if (QSysInfo::ByteOrder == QSysInfo::BigEndian) {
-		for (int i = 0; i < height; ++i) {
-			const uint* end = p + width;
-			while (p < end) {
-				*q = (*p << 8) | ((*p >> 24) & 0xff);
-				p++;
-				q++;
-			}
-			p -= 2 * width;
-		}
-	}
-	else {
-		for (int i = 0; i < height; ++i) {
-			const uint* end = p + width;
-			while (p < end) {
-				*q = ((*p << 16) & 0xff0000) | ((*p >> 16) & 0xff) | (*p & 0xff00ff00);
-				p++;
-				q++;
-			}
-			p -= 2 * width;
-		}
-	}
-}*/
-
-#include <qopenglcontext.h>
-#include <qopenglfunctions.h>
-
-void VipPlotRasterData::drawBackground(const VipRasterData & raster, QPainter* painter, const VipCoordinateSystemPtr& m, const QRectF& rect, const QPolygonF& dst) const
+void VipPlotRasterData::drawBackground(const VipRasterData& raster, QPainter* painter, const VipCoordinateSystemPtr& m, const QRectF& rect, const QPolygonF& dst) const
 {
 	(void)m;
 	// draw the background image
@@ -797,12 +751,21 @@ void VipPlotRasterData::draw(QPainter* painter, const VipCoordinateSystemPtr& m)
 
 			if (d_data->applyCorrections()) {
 				// Corrections write into a detached display buffer, never the source.
-				QImage img = frame.copy();
+
+				if (d_data->corrected.size() != frame.size() || !d_data->corrected.isDetached())
+					d_data->corrected = QImage(frame.size(), QImage::Format_ARGB32);
+				VipAdjustImage::apply((VipRGB*)frame.bits(), (VipRGB*)d_data->corrected.bits(), frame.width() * frame.height(), d_data->contrast, d_data->brightness, d_data->gamma);
+				VipPainter::drawImage(painter, dst, d_data->corrected, src);
+
+				/* QImage img = frame.copy();
 				VipAdjustImage::apply((VipRGB*)img.bits(), img.width() * img.height(), d_data->contrast, d_data->brightness, d_data->gamma);
-				VipPainter::drawImage(painter, dst, img, src);
+				VipPainter::drawImage(painter, dst, img, src);*/
 			}
-			else
+			else {
+				if (!d_data->corrected.isNull())
+					d_data->corrected = {}; 
 				VipPainter::drawImage(painter, dst, frame, src);
+			}
 		}
 		else {
 			VipInterval inter;
@@ -1048,8 +1011,8 @@ static QImage rgbImageView(const VipNDArray& pixels)
 {
 	// A recorded draw command may outlive both the plot item and its current frame.
 	auto owner = std::make_unique<VipNDArray>(pixels);
-	QImage image(static_cast<const uchar*>(pixels.constData()), int(pixels.shape(1)), int(pixels.shape(0)),
-		     QImage::Format_ARGB32, [](void* p) { delete static_cast<VipNDArray*>(p); }, owner.get());
+	QImage image(
+	  static_cast<const uchar*>(pixels.constData()), int(pixels.shape(1)), int(pixels.shape(0)), QImage::Format_ARGB32, [](void* p) { delete static_cast<VipNDArray*>(p); }, owner.get());
 	if (!image.isNull())
 		owner.release(); // The last QImage sharing these pixels releases the array.
 	return image;
@@ -1087,8 +1050,7 @@ void VipPlotRasterData::setData(const QVariant& v)
 		const VipNDArray& input = static_cast<const ArrayConverter*>(_new.d_data->converter)->getArray();
 		// Copy borrowed views. The typed array also packs strided input when necessary.
 		const VipNDArrayType<VipRGB, 2> pixels(input.isView() ? input.copy() : input);
-		if (!pixels.isEmpty() &&
-		    pixels.shape(0) <= (std::numeric_limits<int>::max)() && pixels.shape(1) <= (std::numeric_limits<int>::max)()) {
+		if (!pixels.isEmpty() && pixels.shape(0) <= (std::numeric_limits<int>::max)() && pixels.shape(1) <= (std::numeric_limits<int>::max)()) {
 			// Publish both representations in one raster. Never modify a shared incoming raster.
 			_new = VipRasterData(pixels, nrect.topLeft());
 			_new.d_data->rgbView = rgbImageView(pixels);
@@ -1122,7 +1084,7 @@ void VipPlotRasterData::setData(const QVariant& v)
 				if (auto* map = colorMap()) {
 					VipInterval interval = map->gripInterval();
 					if (map->isAutoScale()) {
-						
+
 						// Compute interval
 						auto validInterval = map->validInterval();
 						dataLock()->unlock();
@@ -1173,7 +1135,7 @@ QString VipPlotRasterData::imageValue(const QPoint& im_pos) const
 	// display the value
 
 	QVariant value;
-	//dataLock()->lock();
+	// dataLock()->lock();
 	const VipRasterData raster = rawData();
 	const VipNDArray ar = raster.extract(raster.boundingRect());
 	if (!ar.isNull()) {
@@ -1182,7 +1144,7 @@ QString VipPlotRasterData::imageValue(const QPoint& im_pos) const
 		if (ar.shape().size() == 2 && x >= 0 && y >= 0 && x < ar.shape(1) && y < ar.shape(0))
 			value = ar(vipVector(y, x));
 	}
-	//dataLock()->unlock();
+	// dataLock()->unlock();
 
 	if (!value.isNull()) {
 		if (value.userType() == qMetaTypeId<QColor>()) {

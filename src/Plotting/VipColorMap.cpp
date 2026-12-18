@@ -596,7 +596,11 @@ public:
 				if (this->tmpArray.shape() != array.shape())
 					this->tmpArray.reset(array.shape());
 				extractHistogram(array, this->tmpArray, this->flatHistogramStrength, interval, this->histogram, this->indexes.data(), max_index);
+				
+				printf("Take new\n");
 			}
+			else
+				printf("Keek old\n");
 		}
 	}
 };

@@ -442,6 +442,7 @@ public:
 
 	static VipRGB apply(VipRGB val, double factor, double offset, double gamma);
 	static void apply(VipRGB* rgb, qsizetype size, double contrast, double brightness, double gamma);
+	static void apply(const VipRGB* src, VipRGB * dst, qsizetype size, double contrast, double brightness, double gamma);
 
 protected:
 	virtual void apply();

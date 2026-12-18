@@ -22,7 +22,7 @@ Thermavip is a C++/Qt application and SDK for scientific data processing, plotti
 | [PerformanceBenchmarks.md](PerformanceBenchmarks.md) | Compare measured rates and repeat experiments |
 | [KnownIssues.md](KnownIssues.md) | Reproduce regressions and distinguish local fixes from open risks |
 | [DesignDecisions.md](DesignDecisions.md) | Recover trade-offs and conditions for revisiting them |
-| [VipVTK.md](VipVTK.md) | Trace VTK data, filters, actors, context and interaction |
+| [guides/VipVTK.md](VipVTK.md) | Trace VTK data, filters, actors, context and interaction |
 
 ## Source map
 

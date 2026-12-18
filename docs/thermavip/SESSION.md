@@ -2,7 +2,7 @@
 
 ## 2026-12-16 • Engineering reference
 
-Seven topic chapters are indexed in [README.md](../../README.md). The reference source is audit-remediation at bdca396. No source changes were made. Preserve the local choices below. The VTK review identified a possible repeated read of port zero in VipVTKObjectProcessing::apply(). See [VipVTK.md](VipVTK.md) for a two-input test. No VTK runtime test was performed. For playback work, start with [KnownIssues.md](KnownIssues.md) and check the active diff.
+Seven topic chapters are indexed in [README.md](../../README.md). The reference source is audit-remediation at bdca396. No source changes were made. Preserve the local choices below. The VTK review identified a possible repeated read of port zero in VipVTKObjectProcessing::apply(). See [guides/VipVTK.md](VipVTK.md) for a two-input test. No VTK runtime test was performed. For playback work, start with [KnownIssues.md](KnownIssues.md) and check the active diff.
 
 ## 2026-12-15 • Playback and display
 

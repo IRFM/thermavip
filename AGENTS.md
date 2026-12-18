@@ -28,3 +28,13 @@ At meaningful development checkpoints:
 Always:
 
 - When updating markdown files, always use relative links to reference other repository files.
+
+## Knowledge precedence
+
+- Current source code is authoritative for implementation details.
+- SESSION.md describes the latest development state.
+- Architecture documents describe the intended design.
+- DesignDecisions.md preserves the rationale behind existing choices.
+- PerformanceBenchmarks.md contains historical measurements.
+- Verify documentation against source code when inconsistencies arise.
+- Update documentation whenever implementation changes invalidate it.

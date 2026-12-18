@@ -526,7 +526,7 @@ bool VipComponentLabelling::connectivity8() const
 
 
 
-static inline double fastPrecisePow(double a, double b)
+static VIP_ALWAYS_INLINE double fastPrecisePow(double a, double b)
 {
 	union
 	{
@@ -654,7 +654,7 @@ VipRGB VipAdjustImage::apply(VipRGB val, double factor, double offset, double ga
 	return ret;
 }
 
-void VipAdjustImage::apply(VipRGB *rgb, qsizetype size, double factor, double offset, double gamma)
+void VipAdjustImage::apply(const VipRGB* src, VipRGB* dst, qsizetype size, double factor, double offset, double gamma)
 {
 	factor = std::clamp(factor, -255., 255.);
 	offset = std::clamp(offset, -255., 255.);
@@ -663,10 +663,14 @@ void VipAdjustImage::apply(VipRGB *rgb, qsizetype size, double factor, double of
 	const bool has_affine = !vipFuzzyCompare(factor, 1.) || !vipFuzzyCompare(offset, 0.);
 	const bool has_gamma = !vipFuzzyCompare(gamma, 1.);
 
-	if (!has_affine && !has_gamma) 
+	if (!has_affine && !has_gamma) {
+		if (src != dst)
+			memcpy(dst, src, (size_t)size * sizeof(VipRGB));
 		return;
+	}
 
-	VipArrayView<VipRGB, 1> view(rgb, vipVector(size));
+	VipArrayView<VipRGB, 1> view(dst, vipVector(size));
+	VipArrayView<VipRGB, 1> view_src((VipRGB*)src, vipVector(size));
 
 	// Work on RGB image
 	view = vipFunction(
@@ -675,13 +679,18 @@ void VipAdjustImage::apply(VipRGB *rgb, qsizetype size, double factor, double of
 		  auto rgb = has_affine ? VipRgb<float>(val * factor + offset) : VipRgb<float>(val);
 		  if (has_gamma) {
 			  rgb = rgb.clamp(0.f, 255.f);
-			  rgb.r = (float)(fastPrecisePow(rgb.r / 255., gamma) * 255.);
-			  rgb.g = (float)(fastPrecisePow(rgb.g / 255., gamma) * 255.);
-			  rgb.b = (float)(fastPrecisePow(rgb.b / 255., gamma) * 255.);
+			  rgb.r = (float)(fastPrecisePow(rgb.r * 0.00392157, gamma) * 255.);
+			  rgb.g = (float)(fastPrecisePow(rgb.g * 0.00392157, gamma) * 255.);
+			  rgb.b = (float)(fastPrecisePow(rgb.b * 0.00392157, gamma) * 255.);
 		  }
 		  VipRGB ret = rgb.clamp((quint8)0, (quint8)255);
 		  ret.a = a;
 		  return ret;
 	  },
-	  view);
+	  view_src);
+}
+
+void VipAdjustImage::apply(VipRGB *rgb, qsizetype size, double factor, double offset, double gamma)
+{
+	apply(rgb, rgb, size, factor, offset, gamma);
 }

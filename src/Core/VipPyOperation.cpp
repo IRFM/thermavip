@@ -572,6 +572,11 @@ void* vipVariantToPython(const QVariant& variant)
 		if (variant.userType() == qMetaTypeId<VipSceneModel>())
 			return vipSceneModelToPython(variant.value<VipSceneModel>());
 
+#ifdef VIP_WITH_VTK
+		if (variant.userType() == qMetaTypeId<VipVTKObject>())
+			return vipPythonFromVTK(variant.value<VipVTKObject>().data()).release();
+#endif
+
 		if (QObject* obj = variant.value<QObject*>()) {
 			auto pyobj = vipPythonFromQObject(obj);
 			if (pyobj)
@@ -708,7 +713,12 @@ static QVariant stdToVariant(void* pyobject)
 		res = QVariant::fromValue(value);
 	}
 #ifdef VIP_WITH_VTK
-	else if (PyObject_HasAttrString(res_object, "__vtk__")) {
+	else if (PyObject_HasAttrString(res_object, "__vtk__") || PyObject_HasAttrString(res_object, "__vtkname__")) {
+		auto* data = vipVTKFromPython(VipPyObject(res_object));
+		if (data->IsA("vtkDataObject"))
+			res = vipToVariant(VipVTKObject(static_cast<vtkDataObject*>(data)));
+	}
+	/* else if (PyObject_HasAttrString(res_object, "__vtk__")) {
 		PyObject* obj = PyObject_GetAttrString(res_object, "__vtk__");
 		PyObject* arglist = Py_BuildValue("()");
 		PyObject* result = PyObject_Call(obj, arglist, nullptr);
@@ -737,7 +747,7 @@ static QVariant stdToVariant(void* pyobject)
 #endif
 		}
 		Py_DECREF(obj);
-	}
+	}*/
 #endif
 	else if (PyIter_Check(res_object)) {
 		PyObject* new_object = PyArray_FromAny(res_object, nullptr, 0, 0, NPY_ARRAY_ENSUREARRAY | NPY_ARRAY_C_CONTIGUOUS, nullptr);
@@ -1360,6 +1370,9 @@ bool vipPyIsIODevice(const VipPyObject& _class)
 
 VipPyObject vipPythonFromQObject(QObject* obj)
 {
+	if (!obj)
+		return {};
+
 	VipGILLocker lock;
 	VipPyClearError clear;
 	VipPyError::clear();
@@ -1391,6 +1404,8 @@ QObject* vipQObjectFromPython(const QVariant& obj)
 
 QObject* vipQObjectFromPython(const VipPyObject& obj)
 {
+	if (!obj)
+		return nullptr;
 	VipGILLocker lock;
 	VipPyClearError clear;
 	VipPyError::clear();
@@ -1425,6 +1440,75 @@ QObject* vipQObjectFromPython(const VipPyObject& obj)
 
 	return ret;
 }
+
+#ifdef VIP_WITH_VTK
+
+static VipPyObject& importVTKCpp()
+{
+	importThermavip();
+	static VipPyObject cpp = VipPyObject(PyImport_ImportModule("Thermavip.VTKCpp"), borrow_t{});
+	return cpp;
+}
+
+VipPyObject vipPythonFromVTK(vtkObject* obj)
+{
+	if (!obj)
+		return {};
+	VipGILLocker lock;
+	VipPyClearError clear;
+	VipPyError::clear();
+
+	auto cpp = importVTKCpp();
+	if (!cpp) {
+		VIP_LOG_ERROR("Failed to load VTKCpp module");
+		return {};
+	}
+	VipPyObject vtkobject_from_address = cpp.getMember("vtkobject_from_address");
+	if (!vtkobject_from_address) {
+		VIP_LOG_ERROR("Failed to retrieve 'vtkobject_from_address' from VTKCpp module");
+		return {};
+	}
+	auto ret = vtkobject_from_address.callMember("__call__", QVariantList() << vipToVariant((std::uint64_t)(std::uintptr_t)obj));
+	return ret;
+}
+
+vtkObject* vipVTKFromPython(const QVariant& obj)
+{
+	VipPyObjectPtr ptr = obj.value<VipPyObjectPtr>();
+	if (!ptr || !*(ptr))
+		return nullptr;
+	return vipVTKFromPython(*ptr);
+}
+
+vtkObject* vipVTKFromPython(const VipPyObject& obj)
+{
+	if (!obj)
+		return nullptr;
+	VipGILLocker lock;
+	VipPyClearError clear;
+	VipPyError::clear();
+
+	auto cpp = importVTKCpp();
+	if (!cpp) {
+		VIP_LOG_ERROR("Failed to load VTKCpp module");
+		return {};
+	}
+
+	VipPyObject vtkobject_address = cpp.getMember("vtkobject_address");
+	if (!vtkobject_address) {
+		VIP_LOG_ERROR("Failed to retrieve 'vtkobject_address' from VTKCpp module");
+		return {};
+	}
+
+	std::uintptr_t addr = vtkobject_address.callMember("__call__", QVariantList() << vipToVariant(VipPyObjectPtr(new VipPyObject(obj)))).toVariant().value<std::uintptr_t>();
+	if (!addr)
+		return nullptr;
+
+	auto ret = (vtkDataObject*)addr;
+	return ret;
+}
+
+#endif
 
 // Associate each VipPyLocal instance to a QThread.
 // Used to select the right VipPyLocal instance for I/O operations based on sys.stdin, sys.stderr and sys.stdout
@@ -2272,8 +2356,9 @@ QVariant vipSendPythonVariable(const QString& name, const QVariant& value, VipPy
 		Py_DECREF(obj_object);
 	}
 	else {
-		VipPyError error;
-		error.traceback = "Cannot convert object to Python";
+		VipPyError error(compute_error_t{});
+		if(!error)
+			error.traceback = "Cannot convert object to Python";
 		result = QVariant::fromValue(error);
 	}
 	return result;

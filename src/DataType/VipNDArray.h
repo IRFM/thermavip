@@ -294,7 +294,7 @@ public:
 	/// Returns a deep copy of this array if it is not unstridded, or a new reference to this array
 	VipNDArray dense() const
 	{
-		if (!isUnstrided())
+		if (!isUnstrided() || isView())
 			return copy();
 		return *this;
 	}
